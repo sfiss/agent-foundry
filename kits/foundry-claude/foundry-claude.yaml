@@ -1,0 +1,4 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+kind: mixin
+provides: ["claude@2.1.352"]

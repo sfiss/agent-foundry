@@ -1,72 +1,84 @@
 # Workspace architecture
 
-[AgentFoundry](../README.md) targets **one persistent Docker SBX microVM per project or trust boundary**. Only mutually trusted sessions share a VM.
+[AgentFoundry](../README.md) pairs each environment with **a named Docker SBX microVM and host-mounted project directories**. Only mutually trusted sessions share a VM.
 
 ## Deployment
 
-The workstation doubles as the execution host. SSH lets the host move elsewhere. Dashed arrows mark optional paths.
+The workstation runs `af` and SBX. Codex, Claude Code, and any project services run in the VM. The host can open the same workspace over SSH.
 
 ```mermaid
 flowchart TB
-    subgraph Clients["User device"]
-        Native["VS Code · T3 Code · terminal"]
-        Browser["Browser"]
-    end
-
-    subgraph Host["Trusted execution host"]
-        Lifecycle["SBX CLI · optional Taskfile"]
-        Policy["Host-enforced network and credential policy"]
+    subgraph Host["Execution host"]
+        Native["SBX terminal · SSH client"]
+        Lifecycle["af · SBX CLI"]
+        Policy["SBX outbound network policy"]
+        Checkout["Host workdir · persistent directory"]
 
         subgraph Project["Project A · persistent Docker SBX microVM"]
-            Access["SSH · VS Code Server · T3 Code server"]
-            Web["Optional web IDE and T3 Code web access"]
-            Sessions["Claude Code · Codex · OpenCode · tmux"]
-            Files["Private clone · Git worktrees · shared files"]
-            Engine["One project Docker engine"]
-            Services["Application · databases · test services"]
+            Access["Shell"]
+            Sessions["Codex · Claude Code"]
+            Files["Mounted working and persistent directories"]
+            Engine["Private Docker engine"]
             Access --> Sessions
-            Access --> Files
-            Web -.-> Access
-            Web -.-> Files
             Sessions --> Files
-            Sessions -->|When authorized| Engine
-            Access -->|Developer shell| Engine
-            Engine --> Services
+            Sessions --> Engine
         end
 
         Other["Project B · independent microVM"]
         Lifecycle --> Project
         Lifecycle --> Other
+        Native --> Access
+        Checkout -->|Read-write mount| Files
         Project --> Policy
         Other --> Policy
     end
 
-    Native -->|SSH| Access
-    Browser -.->|Forwarded ports| Web
     Policy --> Providers["Model providers"]
-    Policy --> GitHub["GitHub · pull requests · GitHub Actions"]
-    Policy -.-> Gateway["Optional pass-through gateway"]
-    Gateway -.-> Providers
-    Policy -.-> Observe["Optional observability"]
-    Gateway -.-> Observe
+    Policy --> Dev["Allowed Git and package endpoints"]
 ```
 
 ### Host policy
 
-- Deny outbound traffic by default. Allow required provider, Git and package endpoints on both direct and proxied paths.
-- Scope credentials per project. Disable host SSH agent forwarding and bind forwarded ports to loopback by default.
+- SBX enforces outbound network rules on the host. The tested configuration denies unmatched destinations and allows common model, Git and package services. Inspect the active rules with `sbx policy ls <sandbox> --wide`. [SBX outbound access](https://docs.docker.com/sandboxes/network-access/)
+- Initial provider sign-in happens in the VM through `af` and SSH. The login helpers omit the host SSH agent and bind the Codex browser callback to loopback. Use project-scoped credentials when available.
 - Keep master keys, deployment credentials, backups and audit records outside the sandbox.
-- Use a private clone. Never mount the host Docker socket.
+- Mount only the working and persistent directories for the selected project. A writable mount gives sandbox processes read and write access to its contents, including ignored and untracked files. Keep unrelated files and host credentials outside both directories. Never mount the host Docker socket.
+- Run lifecycle commands and apply policy from trusted host configuration. Review changes from the mounted checkout before running them on the host.
 
-### Workspace and collaboration
+## Environment management
+
+`af` uses the SBX `shell` workload. It adds `foundry-mounts` and passes requested tool kits through to SBX at creation. The two explicit mounts sit under the shell's starting directory, `~/workspace`. The SBX primary-workspace field is unset.
+
+`af` requires a project directory argument. Relative project paths and `./af-mounts/` resolve from the directory where `af` is launched. In the table, `<project>` is the name derived from the project directory's basename. See the [usage guide](usage.md) for examples.
+
+| Used by | Host source | Sandbox target |
+|---|---|---|
+| Collaborative workdir | `<projectdir>` | `~/workspace/<project>_workdir` |
+| Delegated workdir | `./af-mounts/<project>_workdir/` | `~/workspace/<project>_workdir` |
+| Both modes | `./af-mounts/<project>_persistent/` | `~/workspace/<project>_persistentdir` |
+
+1. Resolve the project path and prepare the host directories before creating the sandbox.
+2. In Delegated mode, provision the managed workdir on first start. Clone from the local repo and check out the host's current branch at its local commit, including any unpushed commits. Pending host edits stay in the original folder. On later starts, preserve the managed workdir's current branch and edits.
+3. Create or reuse a mode-specific sandbox, such as `agent-foundry-collab` or `agent-foundry-delegate`. Check the recorded project source and both mount sources before reusing or replacing an existing sandbox.
+
+The persistent directory is shared across modes for the same project. Open the mounted workdir in the editor or agent session. T3 Code is planned as a session interface over SSH. Host-side provisioning stays with `af` and SBX.
+
+| Operation | Effect |
+|---|---|
+| Stop | Stop execution and retain VM files, saved sessions, logins, and host mounts for reuse. |
+| Recreate | Replace the VM using the requested kits and the same host directories. VM-local sessions and logins are deleted. |
+| Back up | Save versioned copies of Git history and files from both mounts outside writable mounts. Preserve sandbox-only state, such as agent sessions or service data, separately when needed. |
+| Delete host data | Treat deletion of the managed workdir or shared persistent directory as separate, explicit actions. The Collaborative workdir remains under the developer's control. |
+
+## Workspace and collaboration
 
 | Scope | Responsibility |
 |---|---|
 | MicroVM | Isolates projects and trust levels. Sessions inside may share access to files, processes and credentials. |
 | Project Docker engine | Runs builds, services and tests for authorized processes. Use separate VMs if access must differ. |
-| Git worktree | Gives each task an independent checkout and shares local commits across sessions. |
-| Shared directory | Holds plans, decisions, handoffs and artifacts. Assign each shared file an owner to avoid conflicting edits. |
-| Session | Keeps conversation and execution state. Any suitable agent can plan, implement or review. |
+| Git worktree | Gives each task an independent checkout and shares local commits across sessions. Keep linked worktree files and Git metadata on host mounts if they need to survive recreation. |
+| Shared directory | Holds plans, decisions, handoffs and artifacts. The host can copy a handoff between project persistent directories. The receiving agent works in its own project. |
+| Session | Each agent CLI owns its conversation and execution state inside the VM. |
 
 ## Model access and observability
 
@@ -90,12 +102,9 @@ flowchart LR
 | Responsibility | Choice | Rationale |
 |---|---|---|
 | Sandbox | Docker SBX | Team compatibility and a private project VM. |
-| Environment | Dockerfile, Dev Container spec, bootstrap scripts | Share dependencies across workflows without requiring a nested Dev Container. |
-| Services | Docker Compose | Run project dependencies on the sandbox engine. |
-| Human access | VS Code Remote SSH and terminal | Optional containerized code-server and T3 Code web interfaces use the same project files. |
-| Sessions | T3 Code server inside the VM, tmux | Support graphical and independent terminal sessions. |
-| Agents | Claude Code, Codex, OpenCode | Choose by task, independently of role. |
-| Collaboration | Git worktrees and Markdown | Exchange changes and handoffs locally. |
-| Automation | SBX CLI, shell scripts, optional Taskfile | Automate repeated steps without a custom daemon. |
-| Credentials | OS keychain and SBX proxy where supported | Keep master secrets on the trusted host. |
-| Delivery | GitHub pull requests and GitHub Actions | Independent checks on GitHub-hosted runners. |
+| Environment | SBX shell workload and Dockerfile-backed kits | Pin agent tooling and reproduce its installation. |
+| Human access | SBX terminal and SSH | Use the same mounted project paths over either connection. |
+| Automation | `af` and the SBX CLI | Automate provisioning and sign-in while keeping native lifecycle commands. |
+| Credentials | Native agent browser sign-in | Keep each login in its sandbox and retain it across stops. |
+
+The [implementation plan](implementation-plan.md) tracks T3 Code, tmux, worktrees, Compose, and GitHub-hosted CI.

@@ -1,0 +1,52 @@
+# Implementation plan
+
+**AgentFoundry is its own first project.** Bootstrap one workspace from the host, develop the setup inside it, then use the resulting commit to create a second workspace from scratch.
+
+## 1. Bootstrap the first workspace
+
+- [x] Document the tested runtime and [macOS setup](usage.md#host-setup).
+- [x] Create the first Collaborative sandbox with two mounts. Verify SSH and access to the working checkout.
+- [x] Install Codex and Claude Code in one sandbox and exercise native browser sign-in for each agent.
+- [ ] Verify VS Code Remote SSH and complete the [isolation, network and credential checks](validation-plan.md#before-dogfooding).
+- [ ] Establish a versioned backup of both host directories outside the writable mounts. Include local commits and unfinished work.
+
+**Start dogfooding here.** Make the next AgentFoundry change inside this workspace. Keep sandbox creation, policy enforcement and recovery on the trusted host.
+
+## 2. Build the daily workflow inside AgentFoundry
+
+- [ ] Connect T3 Code to the sandbox over SSH. Verify it detects both installed providers and can start, monitor, steer and resume sessions.
+- [ ] Exercise independent terminal sessions with tmux.
+- [ ] Set up per-task Git worktrees and shared Markdown handoffs. Use one session to implement a setup improvement and another to review it locally.
+- [ ] Exercise the private Docker engine with a small Compose test service and a loopback-only forwarded port.
+- [x] Add a local Conventional Commits hook and a GitHub Actions check for pull request commits.
+- [ ] Require the commit-message check in the GitHub ruleset once the remote exists.
+- [ ] Add GitHub Actions checks for scripts and documentation on GitHub-hosted runners.
+
+## 3. Capture the working setup in Git
+
+Automate the steps repeated during dogfooding. Keep the native commands in the setup guide.
+
+| Runs from | Deliverable | Responsibility |
+|---|---|---|
+| Host | Thin `af` CLI and native SBX configuration | Prepare project directories, seed Delegated workdirs with Git and create or reuse sandboxes through SBX. |
+| Sandbox image | Dockerfile and SBX kits | Package pinned agent and development tools. Evaluate sharing dependencies with a Dev Container. |
+| Workspace | Rerunnable bootstrap script | Prepare worktrees and shared directories while preserving local changes. |
+| Sandbox Docker engine | Compose configuration | Run project services in containers. Package optional browser interfaces in the sandbox if adopted. |
+
+- [ ] Separate versioned defaults from machine-specific settings and credentials. Document required inputs and manual sign-ins.
+- [x] Implement `af --collab <projectdir>` and `af [--delegate] <projectdir>` with a required project directory argument. Resolve it from the launch directory and create `./af-mounts/` there. Follow the [mount layout](architecture.md#environment-management).
+- [x] Prepare host directories before creating the sandbox. Seed the Delegated workdir on first start, check both kit mount targets on reuse and print the SSH address and workdir.
+- [x] Accept bundled kit names, paths and SBX references with repeated or comma-separated `--kit` options.
+- [x] Add `--recreate` and the Codex and Claude Code login helpers. Document the [use cases and CLI](usage.md#use-cases).
+- [ ] Reuse the same host provisioning when adding a control interface.
+- [ ] Keep host helpers runnable with the documented prerequisites. Use an optional Taskfile or run extra tooling inside the workspace.
+- [ ] Add host recipes as platforms are tested. Each recipe should list supported OS versions and architectures, install commands, runtime prerequisites and cleanup steps. Reuse the same workspace bootstrap. Where local SBX is unavailable, document a remote host or evaluate another runtime against the same validation plan.
+- [ ] Document host directory backup, restore and deletion separately from sandbox provisioning and cleanup. A fresh setup must work without a backup.
+
+## 4. Rebuild alongside the original
+
+- [ ] Commit the setup from inside the first workspace. Use that commit from the host checkout. Review host-side scripts and policy changes before running them.
+- [ ] From a clean host checkout of that commit, follow only the setup guide to start a separately named Delegated environment with its own workdir at the same commit.
+- [ ] Run the [validation plan](validation-plan.md). Capture missing steps in the scripts or guide and repeat from a clean workspace.
+
+Keep the original workspace intact until the replacement passes validation and all unfinished work is accounted for.

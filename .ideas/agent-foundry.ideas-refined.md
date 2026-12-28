@@ -2,8 +2,9 @@
 
 > An opinionated, reproducible setup for secure, local-first, multi-agent software development.
 
-**Design decisions · 28 December 2026**  
-This document records the intended setup. The [original exploration](agent-foundry.ideas.md) covers alternatives and open questions. The integrations and isolation guarantees still need end-to-end testing.
+**Historical design notes · 28 December 2026**
+
+The [original exploration](agent-foundry.ideas.md) covers alternatives and open questions. See the [usage guide](../docs/usage.md) and [architecture](../docs/architecture.md) for the current setup.
 
 ## Vision
 

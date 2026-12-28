@@ -1,0 +1,220 @@
+#!/bin/bash
+set -euo pipefail
+
+usage() {
+    cat <<'EOF'
+Usage: af [--collab | --delegate] [--recreate] [--kit <ref>]... [--codex-login] [--claude-login] <projectdir>
+
+  --collab     Mount the given project directory.
+  --delegate   Seed a managed workdir from the project's local Git commit (default).
+  --recreate   Replace an existing sandbox, deleting its VM-local state.
+               Files in the host mounts are preserved.
+  --kit <ref>[,<ref>...]  Add built-in kits or SBX mixin references.
+                        Repeat the flag or separate refs with commas.
+  --codex-login  Run Codex browser login over a loopback SSH tunnel.
+  --claude-login Run Claude Code browser login over SSH.
+  -h, --help   Show this help.
+
+Run from the directory that should contain af-mounts/.
+EOF
+}
+
+fail() {
+    printf 'af: %s\n' "$*" >&2
+    exit 1
+}
+
+cli_dir=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+kits_dir="$cli_dir/../kits"
+kit_options=(--kit "$kits_dir/foundry-mounts")
+mode=''
+recreate=false
+codexLogin=false
+claudeLogin=false
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        -h|--help) usage; exit 0 ;;
+        --collab|--delegate)
+            [[ -z $mode ]] || fail "Select one mode: --collab or --delegate."
+            mode=${1#--}
+            shift
+            ;;
+        --recreate) recreate=true; shift ;;
+        --codex-login) codexLogin=true; shift ;;
+        --claude-login) claudeLogin=true; shift ;;
+        --kit)
+            [[ $# -ge 2 && -n $2 ]] || fail "--kit requires an SBX mixin reference."
+            case "$2" in
+                ,*|*,|*,,*) fail "--kit contains an empty mixin reference." ;;
+            esac
+            IFS=, read -r -d '' -a kit_refs < <(printf '%s\0' "$2")
+            for kit_ref in "${kit_refs[@]}"; do
+                [[ $kit_ref != -* ]] || fail "--kit requires an SBX mixin reference."
+                if [[ $kit_ref =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ && -d $kits_dir/$kit_ref ]]; then
+                    kit_ref="$kits_dir/$kit_ref"
+                fi
+                kit_options+=(--kit "$kit_ref")
+            done
+            shift 2
+            ;;
+        --) shift; break ;;
+        -*) fail "Unknown option: $1" ;;
+        *) break ;;
+    esac
+done
+mode=${mode:-delegate}
+if [[ $# != 1 || -z $1 ]]; then
+    usage >&2
+    exit 2
+fi
+
+command -v sbx >/dev/null || fail "Install SBX and add it to PATH."
+launch_dir=$(pwd -P)
+project_dir=$(cd -P -- "$1" && pwd -P) || fail "Cannot open project directory: $1"
+project=$(printf '%s' "${project_dir##*/}" |
+    LC_ALL=C tr '[:upper:]' '[:lower:]' |
+    LC_ALL=C sed -E 's/[^a-z0-9]+/-/g; s/^-//; s/-$//')
+project=${project:0:54}
+project=${project%-}
+[[ -n $project ]] || fail "The project folder name must contain an ASCII letter or digit."
+case "$launch_dir$project_dir" in
+    *:*|*$'\n'*) fail "SBX mount paths must omit colons and line breaks." ;;
+esac
+
+storage="$launch_dir/af-mounts"
+persistent="$storage/${project}_persistent"
+managed="$storage/${project}_workdir"
+source_record="$storage/.${project}.source"
+lock="$storage/.${project}.lock"
+workdir=$project_dir
+if [[ $mode == delegate ]]; then workdir=$managed; fi
+
+sandbox="$project-$mode"
+workspace="/home/agent/workspace"
+work_target="$workspace/${project}_workdir"
+persistent_target="$workspace/${project}_persistentdir"
+
+mount_entry() {
+    local index=$1 field=$2
+    plutil -extract "host_mounts.$index.$field" raw -o - - <<< "$inspection"
+}
+
+verify_mounts() {
+    local mount_root=$1 count index target host access
+    count=$(plutil -extract host_mounts raw -o - - <<< "$inspection") || return 1
+    [[ $count == 2 ]] || return 1
+
+    local expected_workdir='' expected_persistent=''
+    for index in 0 1; do
+        target=$(mount_entry "$index" container_target) || return 1
+        host=$(mount_entry "$index" host_path) || return 1
+        access=$(mount_entry "$index" read_only) || return 1
+        [[ $access == false ]] || return 1
+        case "$target" in
+            "$mount_root/${project}_workdir") expected_workdir=$host ;;
+            "$mount_root/${project}_persistentdir") expected_persistent=$host ;;
+            *) return 1 ;;
+        esac
+    done
+    [[ $expected_workdir == "$workdir" && $expected_persistent == "$persistent" ]]
+}
+
+for path in "$storage" "$persistent" "$managed" "$source_record"; do
+    [[ ! -L $path ]] || fail "Expected a local path without a symlink: $path"
+done
+mkdir -p -- "$storage"
+mkdir -- "$lock" 2>/dev/null || fail "Setup is locked at $lock."
+stage=''
+cleanup() {
+    if [[ -n $stage ]]; then rm -rf -- "$stage"; fi
+    rm -f -- "$lock/source"
+    rmdir -- "$lock"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+sandboxes=$(sbx ls --quiet) || fail "Cannot list local sandboxes."
+reuseExistingSandbox=false
+if grep -Fxq -- "$sandbox" <<< "$sandboxes"; then
+    [[ $recreate == true || ${#kit_options[@]} == 2 ]] ||
+        fail "Sandbox $sandbox already exists. Add --recreate to replace it with the requested kits and delete its VM-local state."
+    inspection=$(sbx inspect --json "$sandbox") || fail "Cannot inspect $sandbox."
+    if ! verify_mounts "$workspace"; then
+        verify_mounts /workspace || fail "Sandbox $sandbox has different mounts. Review it with sbx inspect $sandbox."
+        if [[ $recreate == false ]]; then
+            work_target="/workspace/${project}_workdir"
+            persistent_target="/workspace/${project}_persistentdir"
+        fi
+    fi
+    reuseExistingSandbox=true
+fi
+
+if [[ -f $source_record ]]; then
+    [[ $(<"$source_record") == "$project_dir" ]] ||
+        fail "$storage already has a project named $project from a different source."
+elif [[ -e $source_record || -e $managed || -e $persistent ]]; then
+    fail "Existing project data has no source record in $storage."
+else
+    printf '%s\n' "$project_dir" > "$lock/source"
+    mv -- "$lock/source" "$source_record"
+fi
+
+if [[ $mode == delegate ]]; then
+    if [[ ! -e $managed ]]; then
+        [[ $reuseExistingSandbox == false ]] || fail "Managed workdir is missing: $managed"
+        git_root=$(git -C "$project_dir" rev-parse --show-toplevel 2>/dev/null) ||
+            fail "Delegated mode requires a local Git checkout."
+        [[ $git_root == "$project_dir" ]] || fail "Pass the root of the local Git checkout."
+        commit=$(git -C "$project_dir" rev-parse --verify HEAD) ||
+            fail "Delegated mode requires an initial commit."
+        branch=$(git -C "$project_dir" symbolic-ref --quiet HEAD) || branch=''
+        branch=${branch#refs/heads/}
+        stage=$(mktemp -d "$storage/.${project}.clone.XXXXXX")
+        git clone --no-local --no-checkout -- "$project_dir" "$stage"
+        if [[ -n $branch ]]; then
+            git -C "$stage" -c core.hooksPath=/dev/null switch --force-create "$branch" "$commit"
+        else
+            git -C "$stage" -c core.hooksPath=/dev/null switch --detach "$commit"
+        fi
+        mv -- "$stage" "$managed"
+        stage=''
+    fi
+    [[ -d $managed/.git ]] || fail "Managed workdir is missing its Git repository: $managed"
+fi
+mkdir -p -- "$persistent"
+
+if [[ $recreate == true && $reuseExistingSandbox == true ]]; then
+    printf 'Replacing %s. This deletes VM-local state and preserves the host mounts.\n' "$sandbox"
+    sbx rm --force "$sandbox"
+    reuseExistingSandbox=false
+fi
+
+if [[ $reuseExistingSandbox == false ]]; then
+    env -u SSH_AUTH_SOCK sbx create --name "$sandbox" --skills off --static-mcp none \
+        "${kit_options[@]}" --kit-arg "foundry-mounts.project=$project" \
+        --mount "$workdir:$work_target" --mount "$persistent:$persistent_target" \
+        docker.io/sbx/shell@sha256:897303c25b0eef2a4464a99efccb1d65bb3083d7180041c045aadeaa5022f0b2
+else
+    printf 'Reusing sandbox %s.\n' "$sandbox"
+fi
+printf '\nConnect:    env -u SSH_AUTH_SOCK ssh -a %s.sbx\n' "$sandbox"
+printf 'Workdir:    %s\nPersistent: %s\n' "$work_target" "$persistent_target"
+
+if [[ $codexLogin == true || $claudeLogin == true ]]; then
+    trap - EXIT INT TERM
+    cleanup
+fi
+
+if [[ $codexLogin == true ]]; then
+    printf '\nOpen the sign-in link on this Mac when Codex prints it.\n'
+    env -u SSH_AUTH_SOCK ssh -a -t -o ExitOnForwardFailure=yes \
+        -L localhost:1455:127.0.0.1:1455 "$sandbox.sbx" \
+        'if ! command -v codex >/dev/null; then echo "Codex is missing from this sandbox. Install it or create the sandbox with --kit foundry-codex." >&2; exit 127; fi; exec codex login'
+fi
+
+if [[ $claudeLogin == true ]]; then
+    printf '\nOpen the sign-in link on this Mac when Claude Code prints it.\n'
+    exec env -u SSH_AUTH_SOCK ssh -a -t "$sandbox.sbx" \
+        'if ! command -v claude >/dev/null; then echo "Claude Code is missing from this sandbox. Install it or create the sandbox with --kit foundry-claude." >&2; exit 127; fi; exec claude auth login'
+fi

@@ -2,11 +2,13 @@
 
 An opinionated, reproducible setup for secure, local-first, multi-agent software development.
 
-AgentFoundry describes how developers and AI agents can share a persistent project workspace, resume sessions and review changes locally before pushing to GitHub. The setup uses existing tools, shared conventions and lightweight automation.
+AgentFoundry runs agents and development tools in Docker SBX while keeping project checkouts on the execution host. Developers can work alongside agents, resume sessions and review changes locally before pushing to GitHub.
 
 ## Project status
 
-**Design stage.** The architecture is documented. Implementation and [end-to-end validation](docs/validation-plan.md) are still pending.
+**Working local CLI.** AgentFoundry runs on Apple silicon macOS with Docker SBX. The `af` command provisions and reuses sandboxes, and built-in kits supply pinned Codex and Claude Code releases. Use the SBX terminal or SSH to run either agent. The [implementation plan](docs/implementation-plan.md) tracks T3 Code, worktree workflows, and a clean rebuild from Git.
+
+Start with [Use cases and CLI usage](docs/usage.md#use-cases). The guide covers [host setup and PATH](docs/usage.md#host-setup), [installing both agents](docs/usage.md#add-a-tool-kit), [sign-in](docs/usage.md#sign-in-to-the-agents), and [sandbox recreation](docs/usage.md#resume-and-manage).
 
 ## Design principles
 
@@ -17,12 +19,18 @@ AgentFoundry describes how developers and AI agents can share a persistent proje
 - **Stay local-first and remote-ready.** Start on one workstation and use SSH so the workspace can move later.
 - **Keep tools replaceable.** Choose the editor, agent and model independently where possible. Connect directly to providers by default.
 
-## Example workflow
+## Use cases
 
-One agent implements a feature in a Git worktree and shares the local commit ID and test results. A second agent reviews the commit in another worktree. A developer inspects the diff in VS Code before opening a pull request for GitHub Actions to test.
+| Use case | Workflow |
+|---|---|
+| Collaborative | `af --collab <projectdir>` mounts the folder you already work in. You and the agent edit the same files. |
+| Delegated (default) | `af <projectdir>` or `af --delegate <projectdir>` seeds a separate working copy from the local Git checkout. Run and review the agent's work in that environment. |
+
+Both modes use the same paths inside the sandbox and keep saved project files on the host after sandbox removal.
 
 ## Explore the design
 
-- [Workspace architecture](docs/architecture.md) covers the host, project sandbox, optional browser interfaces and local collaboration.
-- [Model access and observability](docs/architecture.md#model-access-and-observability) shows where an optional pass-through gateway and telemetry could fit.
-- [Technology choices](docs/architecture.md#technology-choices) explains the starting stack and which parts can wait.
+- [Workspace architecture](docs/architecture.md) explains mounts, isolation, credentials, and session boundaries.
+- [Validation plan](docs/validation-plan.md) records the verified baseline and tracks remaining checks.
+- [Contributing](docs/contributing.md) describes the commit message convention and enforcement.
+- [Backlog](docs/backlog.md) tracks deferred ideas.

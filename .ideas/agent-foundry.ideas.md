@@ -1,7 +1,8 @@
 # AgentFoundry — ideas and architecture
 
-> Working design document · 28 December 2026  
-> Local-first, remote-ready, model-agnostic agent workspaces.
+> Historical design notes · 28 December 2026
+>
+> See the [usage guide](../docs/usage.md) and [architecture](../docs/architecture.md) for the current setup.
 
 ## 1. Motivation and requirements
 

@@ -1,0 +1,14 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+kind: mixin
+args:
+  project:
+    required: true
+    pattern: '^[A-Za-z0-9][A-Za-z0-9._-]*$'
+capabilities:
+  - type: com.docker.sandbox/host-mount@1
+    config:
+      path: "/home/agent/workspace/${{ kit.args.project }}_workdir"
+  - type: com.docker.sandbox/host-mount@1
+    config:
+      path: "/home/agent/workspace/${{ kit.args.project }}_persistentdir"

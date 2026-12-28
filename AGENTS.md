@@ -5,3 +5,7 @@
 - **Keep each document focused.** Include only what answers the reader’s question. Link to the document that owns related details.
 - **Separate design from planning.** The README introduces the project. Architecture explains components, boundaries and decisions. Plans and roadmaps own milestones, tasks, checkboxes and progress.
 - **Review before finishing.** Cut repetition, move misplaced content and verify affected links.
+
+# Commits
+
+Use [Conventional Commits](docs/contributing.md#commit-messages). Enable the versioned hook in a trusted clone with `git config --local core.hooksPath .githooks`.
