@@ -14,12 +14,20 @@ The working tree based on `e6e471a` was exercised on Apple silicon macOS 26.6.2 
 | VS Code | Remote SSH opened the Collaborative workdir and ran the Claude Code extension in the VM. VS Code Server's prerequisite check first failed because the base image lacks `/etc/ld.so.cache`; running `ldconfig` in the VM fixed it. The `foundry-vscode` kit packages that fix. |
 | Isolation checks | SSH opened the intended VM. The sandbox reported its own Docker engine and no forwarded SSH agent socket. The active network policy used a deny fallback with development and provider allow rules. |
 
+The restructured `af` on `fix/af-review` (`d4d417d`) was then exercised with real SBX on the Mac. Delegated mode was not rerun.
+
+| Area | Observed result |
+|---|---|
+| Collaborative | `af` created and reused `agent-foundry-collab` with a data mount. Claude Code and Codex data live in the data directory. |
+| Replacement | After `--recreate` with a different selection, the Claude Code login survived. |
+| VS Code | A sandbox created with the VS Code kit connected without a manual fix. |
+
 ## Before dogfooding
 
 - [ ] Setup uses only the documented host prerequisites and changes. Agent backends, project dependencies and services run inside the sandbox.
 
 - [x] Open the Collaborative workdir with VS Code Remote SSH and verify round-trip edits.
-- [ ] Create a sandbox with `--with vscode` and confirm VS Code connects without a manual fix.
+- [x] Create a sandbox with `--with vscode` and confirm VS Code connects without a manual fix.
 - [ ] Confirm the CLIs and VS Code extensions write logins and sessions to the data directory, and that both survive `--recreate`.
 - [ ] The sandbox cannot access the host Docker socket, unrelated host files or another project’s VM.
 - [ ] Allowed endpoints work, denied destinations stay blocked, forwarded ports bind only to loopback and host SSH agent forwarding is disabled.
