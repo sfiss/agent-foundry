@@ -1,3 +1,7 @@
+# Environment
+
+Agents usually run inside an AgentFoundry sandbox. Before answering questions about the sandbox, mounts, SSH, VS Code, logins or agent data, read [architecture](docs/architecture.md) and [usage](docs/usage.md) and check the live environment. Do not answer from general knowledge.
+
 # Documentation
 
 - **Be concise.** Use the fewest words that preserve meaning, constraints and rationale. Prefer diagrams for relationships, tables for comparisons and bullets for lists. Skip prose that repeats a visual.
