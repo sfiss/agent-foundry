@@ -14,6 +14,13 @@ Agents usually run inside an AgentFoundry sandbox. Before answering questions ab
 
 Use red/green TDD. Watch each new test fail for the expected reason before making it pass; never weaken a test to get there. If it passes immediately, break the code briefly to prove it can fail.
 
+Write only tests that capture real behavior:
+
+- Test what a user or caller relies on, through `af`'s interface. Each test must catch a bug someone could plausibly introduce.
+- Check outcomes, not implementation. Assert an exact command line only for an external contract the stand-ins cannot enforce, such as `sbx` flags.
+- Skip tests that restate the code, test the stand-ins or cover wiring without logic. Prefer one end-to-end outcome over several intermediate steps.
+- Put behavior that stand-ins cannot reach in a [real-system check](docs/contributing.md#real-system-checks) or the [validation plan](docs/validation-plan.md), not in Bats.
+
 Run `make check` before finishing. See [Tests and linting](docs/contributing.md#tests-and-linting).
 
 # Commits

@@ -25,7 +25,6 @@ setup() {
     [ "$status" -eq 0 ]
     [[ $output == *"token from the Secret Service"* ]] || false
     command=$(sed -n 's/^proj-collab github //p' "$AFT_STATE/secrets")
-    [[ $command == "$(command -v secret-tool) lookup service af-github repo github.com/acme/proj-$BATS_TEST_NUMBER" ]] || false
     # SBX runs the command from an empty directory with a minimal environment.
     run env -i DBUS_SESSION_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" sh -c "cd / && $command"
     [ "$output" = tok-real ]

@@ -75,10 +75,12 @@ EOF
     [ "$output" = "$AF_EXPECT_BASH" ]
 }
 
-@test "--help prints usage" {
-    af --help
-    [ "$status" -eq 0 ]
-    [[ $output == *"Usage: af [--mode <mode>]"* ]] || false
+@test "--help prints usage for every command" {
+    for command in "" login github-token; do
+        # shellcheck disable=SC2086 # An empty command adds no argument.
+        af $command --help
+        [[ $status -eq 0 && $output == *"af github-token <projectdir>"* ]] || false
+    done
 }
 
 @test "a missing project directory prints usage" {
@@ -346,11 +348,6 @@ export CODEX_HOME=$workspace/proj_data/.codex
     [[ $status -eq 2 && $output == *"Unexpected argument: ./other"* ]] || false
 }
 
-@test "login --help prints usage" {
-    af login --help
-    [[ $status -eq 0 && $output == *"Usage: af"* ]] || false
-}
-
 @test "a held lock explains how to recover and is kept" {
     mkdir -p "$mounts/.proj.lock"
     af ./proj
@@ -371,7 +368,7 @@ export CODEX_HOME=$workspace/proj_data/.codex
     [ "$status" -eq 0 ]
     [[ $output == *"github.com/acme/proj in the macOS Keychain"* ]] || false
     [[ $output != *tok-mac* ]] || false
-    grep -q '^security add-generic-password -U -s af-github -a github.com/acme/proj ' "$AFT_STATE/calls"
+    [ "$(security find-generic-password -s af-github -a github.com/acme/proj -w)" = tok-mac ]
     [ ! -e "$mounts" ]
 }
 
@@ -405,7 +402,7 @@ export CODEX_HOME=$workspace/proj_data/.codex
     store_token tok-linux
     [ "$status" -eq 0 ]
     [[ $output == *"github.com/acme/proj in the Secret Service"* ]] || false
-    grep -q '^secret-tool store --label=af GitHub token for github.com/acme/proj service af-github repo github.com/acme/proj$' "$AFT_STATE/calls"
+    [ "$(secret-tool lookup service af-github repo github.com/acme/proj)" = tok-linux ]
     af --with claude ./proj
     [ "$status" -eq 0 ]
     [[ $output == *"token from the Secret Service"* ]] || false
@@ -458,6 +455,4 @@ export CODEX_HOME=$workspace/proj_data/.codex
 @test "github-token accepts only a project directory" {
     af github-token --mode collaboration ./proj
     [[ $status -eq 1 && $output == *"github-token accepts only a project directory"* ]] || false
-    af github-token --help
-    [[ $status -eq 0 && $output == *"af github-token <projectdir>"* ]] || false
 }
