@@ -4,11 +4,13 @@
 
 | Command | Checks | Requires |
 |---|---|---|
-| `make lint` | ShellCheck over the shell scripts in `bin/`, `.githooks/` and `test/`. | ShellCheck or Docker |
+| `make lint` | ShellCheck over the shell scripts in `bin/`, `.githooks/` and `test/`, and Bats checks that cannot fail. | ShellCheck or Docker |
 | `make test` | The [`af` tests](../test/af.bats) under bash 3.2, the version macOS ships. | Docker |
 | `make check` | Both. | Docker |
 
 The tests replace `sbx`, `ssh` and, off macOS, `plutil` with [stand-ins](../test/stubs/), so they need no sandbox. On macOS, `bats test` runs them with the system bash and `plutil`. Real SBX behavior stays in the [validation plan](validation-plan.md).
+
+Confirm that each new test fails without the change it covers. In Bats tests, end each `[[ ]]`, `(( ))` or `! command` check with `|| false`. Bash 3.2 ignores the first two when they fail before the last line of a test, and every bash version ignores the third. `make lint` rejects checks that omit it. [Bats gotchas](https://bats-core.readthedocs.io/en/stable/gotchas.html)
 
 The versioned pre-commit hook runs `test/lint` when a commit changes a file under `bin/`, `.githooks/` or `test/`. Enable it with the commit-message hook below.
 

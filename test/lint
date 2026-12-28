@@ -14,6 +14,12 @@ files=$(git ls-files --cached --others --exclude-standard -- bin .githooks test 
     done)
 [ -n "$files" ] || exit 0
 
+# Bash 3.2 ignores a failing [[ ]] or (( )) mid-test. Every bash ignores a failing `! command`.
+if grep -nE '^ *(\[\[|\(\(|! )' test/*.bats /dev/null | grep -vE '\|\| false$|&& skip '; then
+    echo 'End the checks above with "|| false". Otherwise they may never fail the test.' >&2
+    exit 1
+fi
+
 # shellcheck disable=SC2086 # Split the file list; paths contain no spaces.
 if command -v shellcheck >/dev/null; then
     shellcheck $files

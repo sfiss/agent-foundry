@@ -6,6 +6,12 @@
 - **Separate design from planning.** The README introduces the project. Architecture explains components, boundaries and decisions. Plans and roadmaps own milestones, tasks, checkboxes and progress.
 - **Review before finishing.** Cut repetition, move misplaced content and verify affected links.
 
+# Testing
+
+Use red/green TDD. Watch each new test fail for the expected reason before making it pass; never weaken a test to get there. If it passes immediately, break the code briefly to prove it can fail.
+
+Run `make check` before finishing. See [Tests and linting](docs/contributing.md#tests-and-linting).
+
 # Commits
 
 Use [Conventional Commits](docs/contributing.md#commit-messages). Enable the versioned hook in a trusted clone with `git config --local core.hooksPath .githooks`.
