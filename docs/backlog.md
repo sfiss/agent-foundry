@@ -16,6 +16,23 @@ Run `test/lint` and `bats test` on a `macos-latest` runner for pull requests. Th
 
 Pick this up once the repository has a GitHub remote.
 
+## Project GitHub token
+
+Store one repository-scoped GitHub token per project in the macOS Keychain and set it on each of the project's sandboxes. SBX secrets apply to one sandbox or to all of them, so a global secret would give every project's sandboxes push access to this repository.
+
+| Step | Command |
+|---|---|
+| Store once, for example with `af github-token <projectdir>` | `security add-generic-password -U -s af-github -a <project> -w` prompts for the token |
+| Apply on each create, recreate and reuse | `sbx secret set github --sandbox <sandbox> -t "$(security find-generic-password -s af-github -a <project> -w)"` |
+
+Rerunning `af` after updating the Keychain entry rotates the token. Without an entry, `af` prints a note and continues. Test it with a `security` stand-in.
+
+Open questions: whether `sbx secret set` can read the token from stdin so it stays out of the process list, and whether to key the entry by the `origin` repository instead of the project name, which two folders can share.
+
+## Agent commit authors
+
+Bake per-agent `GIT_AUTHOR_NAME` and `GIT_AUTHOR_EMAIL` into the agent kits, so agents author their commits and the human stays the committer. Use `/etc/claude-code/managed-settings.json` for Claude Code and a wrapper or Codex's shell environment setting for Codex. One VM can run both agents, so a sandbox-wide variable cannot distinguish them.
+
 ## Skills for repeated processes
 
 Package processes that agents repeat as skills, so each run follows the same steps without a long prompt.
