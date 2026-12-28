@@ -19,7 +19,8 @@ The working tree based on `e6e471a` was exercised on Apple silicon macOS 26.6.2 
 - [ ] Setup uses only the documented host prerequisites and changes. Agent backends, project dependencies and services run inside the sandbox.
 
 - [x] Open the Collaborative workdir with VS Code Remote SSH and verify round-trip edits.
-- [ ] Create a sandbox with the `foundry-vscode` kit and confirm VS Code connects without a manual fix.
+- [ ] Create a sandbox with `--with vscode` and confirm VS Code connects without a manual fix.
+- [ ] Confirm the CLIs and VS Code extensions write logins and sessions to the data directory, and that both survive `--recreate`.
 - [ ] The sandbox cannot access the host Docker socket, unrelated host files or another project’s VM.
 - [ ] Allowed endpoints work, denied destinations stay blocked, forwarded ports bind only to loopback and host SSH agent forwarding is disabled.
 - [ ] Only project-scoped credentials are available. Master keys and deployment credentials stay outside the VM.

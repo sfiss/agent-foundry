@@ -12,3 +12,6 @@ capabilities:
   - type: com.docker.sandbox/host-mount@1
     config:
       path: "/home/agent/workspace/${{ kit.args.project }}_persistentdir"
+  - type: com.docker.sandbox/host-mount@1
+    config:
+      path: "/home/agent/workspace/${{ kit.args.project }}_data"

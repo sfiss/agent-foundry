@@ -12,12 +12,12 @@ flowchart TB
         Native["SBX terminal · SSH client"]
         Lifecycle["af · SBX CLI"]
         Policy["SBX outbound network policy"]
-        Checkout["Host workdir · persistent directory"]
+        Checkout["Host workdir · persistent directory · agent data"]
 
         subgraph Project["Project A · persistent Docker SBX microVM"]
             Access["Shell"]
             Sessions["Codex · Claude Code"]
-            Files["Mounted working and persistent directories"]
+            Files["Mounted working, persistent and data directories"]
             Engine["Private Docker engine"]
             Access --> Sessions
             Sessions --> Files
@@ -40,14 +40,14 @@ flowchart TB
 ### Host policy
 
 - SBX enforces outbound network rules on the host. The tested configuration denies unmatched destinations and allows common model, Git and package services. Inspect the active rules with `sbx policy ls <sandbox> --wide`. [SBX outbound access](https://docs.docker.com/sandboxes/network-access/)
-- Initial provider sign-in happens in the VM through `af` and SSH. The login helpers omit the host SSH agent and bind the Codex browser callback to loopback. Use project-scoped credentials when available.
+- Initial provider sign-in happens in the VM through `af login` and SSH. Logins are stored in the sandbox's host data directory, so treat it as holding credentials. The login helpers omit the host SSH agent and bind the Codex browser callback to loopback. Use project-scoped credentials when available.
 - Keep master keys, deployment credentials, backups and audit records outside the sandbox.
-- Mount only the working and persistent directories for the selected project. A writable mount gives sandbox processes read and write access to its contents, including ignored and untracked files. Keep unrelated files and host credentials outside both directories. Never mount the host Docker socket.
+- Mount only the working, persistent and data directories for the selected project. A writable mount gives sandbox processes read and write access to its contents, including ignored and untracked files. Keep unrelated files and host credentials outside these directories. Never mount the host Docker socket.
 - Run lifecycle commands and apply policy from trusted host configuration. Review changes from the mounted checkout before running them on the host.
 
 ## Environment management
 
-`af` uses the SBX `shell` workload. It adds `foundry-mounts` and passes requested tool kits through to SBX at creation. The two explicit mounts sit under the shell's starting directory, `~/workspace`. The SBX primary-workspace field is unset.
+`af` uses the SBX `shell` workload. It is opinionated: it adds `foundry-mounts` and only the bundled kits selected with `--with` (`claude`, `codex`, `vscode`), and records the mode and selection on the host. It does not pass arbitrary SBX kits through. The three explicit mounts sit under the shell's starting directory, `~/workspace`. The SBX primary-workspace field is unset.
 
 `af` requires a project directory argument. Relative project paths and `./af-mounts/` resolve from the directory where `af` is launched. In the table, `<project>` is the name derived from the project directory's basename. See the [usage guide](usage.md) for examples.
 
@@ -56,19 +56,21 @@ flowchart TB
 | Collaborative workdir | `<projectdir>` | `~/workspace/<project>_workdir` |
 | Delegated workdir | `./af-mounts/<project>_workdir/` | `~/workspace/<project>_workdir` |
 | Both modes | `./af-mounts/<project>_persistent/` | `~/workspace/<project>_persistentdir` |
+| Agent data, per sandbox | `./af-mounts/<sandbox>_data/` | `~/workspace/<project>_data` |
 
 1. Resolve the project path and prepare the host directories before creating the sandbox.
 2. In Delegated mode, provision the managed workdir on first start. Clone from the local repo and check out the host's current branch at its local commit, including any unpushed commits. Pending host edits stay in the original folder. On later starts, preserve the managed workdir's current branch and edits.
-3. Create or reuse a mode-specific sandbox, such as `agent-foundry-collab` or `agent-foundry-delegate`. Check the recorded project source and both mount sources before reusing or replacing an existing sandbox.
+3. Create or reuse a mode-specific sandbox, such as `agent-foundry-collab` or `agent-foundry-delegate`. Check the recorded project source, tool selection and mount sources before reusing or replacing an existing sandbox.
+4. Point each selected agent at its folder in the data directory, `.claude` or `.codex`, through `CLAUDE_CONFIG_DIR` or `CODEX_HOME` in `/etc/sandbox-persistent.sh`. `af` rewrites this block on every start.
 
-The persistent directory is shared across modes for the same project. Open the mounted workdir in the editor or agent session. T3 Code is planned as a session interface over SSH. Host-side provisioning stays with `af` and SBX.
+The persistent directory is shared across modes for the same project and holds project coordination files. The data directory belongs to one sandbox and holds agent logins and sessions, so two sandboxes never share credentials or session history. Open the mounted workdir in the editor or agent session. T3 Code is planned as a session interface over SSH. Host-side provisioning stays with `af` and SBX.
 
 | Operation | Effect |
 |---|---|
 | Stop | Stop execution and retain VM files, saved sessions, logins, and host mounts for reuse. |
-| Recreate | Replace the VM using the requested kits and the same host directories. VM-local sessions and logins are deleted. |
+| Recreate | Replace the VM using the recorded or requested tools and the same host directories. Agent logins and sessions in the data directory carry over. Other VM-local state is deleted. |
 | Back up | Save versioned copies of Git history and files from both mounts outside writable mounts. Preserve sandbox-only state, such as agent sessions or service data, separately when needed. |
-| Delete host data | Treat deletion of the managed workdir or shared persistent directory as separate, explicit actions. The Collaborative workdir remains under the developer's control. |
+| Delete host data | Treat deletion of the managed workdir, shared persistent directory or agent data directory as separate, explicit actions. The Collaborative workdir remains under the developer's control. |
 
 ## Workspace and collaboration
 
@@ -78,7 +80,7 @@ The persistent directory is shared across modes for the same project. Open the m
 | Project Docker engine | Runs builds, services and tests for authorized processes. Use separate VMs if access must differ. |
 | Git worktree | Gives each task an independent checkout and shares local commits across sessions. Keep linked worktree files and Git metadata on host mounts if they need to survive recreation. |
 | Shared directory | Holds plans, decisions, handoffs and artifacts. The host can copy a handoff between project persistent directories. The receiving agent works in its own project. |
-| Session | Each agent CLI owns its conversation and execution state inside the VM. |
+| Session | Each agent CLI owns its conversation and execution state in the sandbox's data directory. |
 
 ## Model access and observability
 
@@ -105,6 +107,6 @@ flowchart LR
 | Environment | SBX shell workload and Dockerfile-backed kits | Pin agent tooling and reproduce its installation. |
 | Human access | SBX terminal and SSH | Use the same mounted project paths over either connection. |
 | Automation | `af` and the SBX CLI | Automate provisioning and sign-in while keeping native lifecycle commands. |
-| Credentials | Native agent browser sign-in | Keep each login in its sandbox and retain it across stops. |
+| Credentials | Native agent browser sign-in | Keep each login in its sandbox's data directory and retain it across stops and recreation. |
 
 The [implementation plan](implementation-plan.md) tracks T3 Code, tmux, worktrees, Compose, and GitHub-hosted CI.

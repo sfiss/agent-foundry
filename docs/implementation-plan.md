@@ -34,10 +34,13 @@ Automate the steps repeated during dogfooding. Keep the native commands in the s
 | Sandbox Docker engine | Compose configuration | Run project services in containers. Package optional browser interfaces in the sandbox if adopted. |
 
 - [ ] Separate versioned defaults from machine-specific settings and credentials. Document required inputs and manual sign-ins.
-- [x] Implement `af --collab <projectdir>` and `af [--delegate] <projectdir>` with a required project directory argument. Resolve it from the launch directory and create `./af-mounts/` there. Follow the [mount layout](architecture.md#environment-management).
+- [x] Implement `af --mode collaboration <projectdir>` and `af [--mode delegation] <projectdir>` with a required project directory argument. Resolve it from the launch directory and create `./af-mounts/` there. Follow the [mount layout](architecture.md#environment-management).
 - [x] Prepare host directories before creating the sandbox. Seed the Delegated workdir on first start, check both kit mount targets on reuse and print the SSH address and workdir.
-- [x] Accept bundled kit names, paths and SBX references with repeated or comma-separated `--kit` options.
-- [x] Add `--recreate` and the Codex and Claude Code login helpers. Document the [use cases and CLI](usage.md#use-cases).
+- [x] Select bundled kits with `--mode` and `--with claude,codex,vscode` instead of passing SBX kit references through. Record the selection on the host.
+- [x] Keep each sandbox's agent logins and sessions in a host data mount, pointed at with `CLAUDE_CONFIG_DIR` and `CODEX_HOME`.
+- [ ] Move the first workspace's VM-local agent data into its data directory and recreate it with the data mount.
+- [ ] Implement `--mode remote`.
+- [x] Add `--recreate` and the `af login claude|codex` helpers. Document the [use cases and CLI](usage.md#use-cases).
 - [ ] Reuse the same host provisioning when adding a control interface.
 - [ ] Keep host helpers runnable with the documented prerequisites. Use an optional Taskfile or run extra tooling inside the workspace.
 - [ ] Add host recipes as platforms are tested. Each recipe should list supported OS versions and architectures, install commands, runtime prerequisites and cleanup steps. Reuse the same workspace bootstrap. Where local SBX is unavailable, document a remote host or evaluate another runtime against the same validation plan.

@@ -6,9 +6,9 @@ AgentFoundry runs agents and development tools in Docker SBX while keeping proje
 
 ## Project status
 
-**Working local CLI.** AgentFoundry runs on Apple silicon macOS with Docker SBX. The `af` command provisions and reuses sandboxes, and built-in kits supply pinned Codex and Claude Code releases. Use the SBX terminal or SSH to run either agent. The [implementation plan](docs/implementation-plan.md) tracks T3 Code, worktree workflows, and a clean rebuild from Git.
+**Working local CLI.** AgentFoundry runs on Apple silicon macOS with Docker SBX. The `af` command provisions and reuses sandboxes. `--with` selects bundled kits for pinned Codex and Claude Code releases and VS Code Remote SSH, and agent logins and sessions persist on the host. Use the SBX terminal or SSH to run either agent. The [implementation plan](docs/implementation-plan.md) tracks T3 Code, worktree workflows, and a clean rebuild from Git.
 
-Start with [Use cases and CLI usage](docs/usage.md#use-cases). The guide covers [host setup and PATH](docs/usage.md#host-setup), [installing both agents](docs/usage.md#add-a-tool-kit), [sign-in](docs/usage.md#sign-in-to-the-agents), and [sandbox recreation](docs/usage.md#resume-and-manage).
+Start with [Use cases and CLI usage](docs/usage.md#use-cases). The guide covers [host setup and PATH](docs/usage.md#host-setup), [choosing tools](docs/usage.md#choose-tools), [sign-in](docs/usage.md#sign-in-to-the-agents), and [sandbox recreation](docs/usage.md#resume-and-manage).
 
 ## Design principles
 
@@ -23,8 +23,8 @@ Start with [Use cases and CLI usage](docs/usage.md#use-cases). The guide covers 
 
 | Use case | Workflow |
 |---|---|
-| Collaborative | `af --collab <projectdir>` mounts the folder you already work in. You and the agent edit the same files. |
-| Delegated (default) | `af <projectdir>` or `af --delegate <projectdir>` seeds a separate working copy from the local Git checkout. Run and review the agent's work in that environment. |
+| Collaborative | `af --mode collaboration <projectdir>` mounts the folder you already work in. You and the agent edit the same files. |
+| Delegated (default) | `af <projectdir>` or `af --mode delegation <projectdir>` seeds a separate working copy from the local Git checkout. Run and review the agent's work in that environment. |
 
 Both modes use the same paths inside the sandbox and keep saved project files on the host after sandbox removal.
 
