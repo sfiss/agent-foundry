@@ -15,3 +15,16 @@ Evaluate T3 Code linked environments after single-sandbox T3 access works. Confi
 Run `test/lint` and `bats test` on a `macos-latest` runner for pull requests. This checks `af` against the real `/bin/bash` 3.2 and `plutil`, which local runs only approximate with a bash 3.2 container and a `plutil` stand-in. Install ShellCheck and bats-core with Homebrew.
 
 Pick this up once the repository has a GitHub remote.
+
+## Skills for repeated processes
+
+Package processes that agents repeat as skills, so each run follows the same steps without a long prompt.
+
+| Skill | Captures |
+|---|---|
+| Handover | Write a dated Markdown file to the persistent directory with completed work, current state, the next step and future steps. Check claims against Git, and list uncommitted and untested work. |
+| Review | Run the checks, reproduce suspected bugs with the test stand-ins and rank findings by impact. Report before changing code. Then fix them using the [testing rules](../AGENTS.md#testing). |
+
+Open questions: whether one skill definition can serve both Claude Code and Codex, and whether skills belong in this repository or in a kit that every sandbox can use.
+
+Pick this up once each process has been run by hand a few times and its steps are stable.
