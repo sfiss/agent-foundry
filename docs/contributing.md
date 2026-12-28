@@ -14,6 +14,17 @@ Confirm that each new test fails without the change it covers. In Bats tests, en
 
 The versioned pre-commit hook runs `test/lint` when a commit changes a file under `bin/`, `.githooks/` or `test/`. Enable it with the commit-message hook below.
 
+## Real-system checks
+
+These scripts cover what the stand-ins cannot. Neither runs in CI, which has no SBX.
+
+| Script | Run | Checks |
+|---|---|---|
+| [`test/sandbox-checks`](../test/sandbox-checks) | Inside a sandbox, from the project workdir | The sandbox's own Docker engine, only the project mounts, no SSH agent or host credentials, allowed and denied endpoints, no proxy bypass, and the GitHub token's push access. Set `AF_CHECK_DENIED_REPO=<owner>/<name>` to check a repository the token must not push to. |
+| [`test/host-smoke`](../test/host-smoke) | On the host with SBX | Creates a throwaway `af-smoke-<pid>-collab` sandbox, reuses it, recreates it with agent data kept, checks the VS Code kit's prerequisite and loopback-only port publishing, then removes it. |
+
+Run both after changing `af`, a kit, the base image, SBX or the network policy. The denied-endpoint check requests `example.com`; without a rule for it, SBX leaves a pending approval on the host. Deny it once to keep it blocked. Browser sign-in and the VS Code window stay manual.
+
 ## Commit messages
 
 Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) for new commits. Write a subject as `type: description` or `type(scope): description`. Use `feat` for features, `fix` for fixes, and `docs` for documentation. Put `!` before the colon for a breaking change, or use a `BREAKING CHANGE:` footer.

@@ -1,0 +1,84 @@
+#!/bin/bash
+# Exercise af against real SBX on the host with a throwaway project: create, reuse, recreate
+# with agent data kept, the VS Code kit and loopback-only port publishing. Removes what it creates.
+set -euo pipefail
+
+repo=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
+af="$repo/bin/af"
+name="af-smoke-$$"
+sandbox="$name-collab"
+host_port=$((18000 + $$ % 1000))
+launch=''
+
+step() { printf '==> %s\n' "$1"; }
+die() { printf 'FAIL  %s\n' "$1" >&2; exit 1; }
+
+cleanup() {
+    sbx rm --force "$sandbox" >/dev/null 2>&1 || true
+    if [[ -n $launch ]]; then rm -rf -- "$launch"; fi
+}
+
+in_sandbox() {
+    env -u SSH_AUTH_SOCK ssh -a "$sandbox.sbx" "$@"
+}
+
+# run_af <expected output> <af argument>...
+run_af() {
+    local expected=$1 output
+    shift
+    output=$("$af" "$@" 2>&1) || die "af $* failed:"$'\n'"$output"
+    [[ $output == *"$expected"* ]] || die "af $* did not print '$expected':"$'\n'"$output"
+}
+
+# Print the TCP listeners on a host port.
+listeners() {
+    if command -v lsof >/dev/null; then
+        lsof -nP -iTCP:"$1" -sTCP:LISTEN
+    else
+        ss -ltnH "sport = :$1"
+    fi
+}
+
+command -v sbx >/dev/null || die "Install SBX first."
+if grep -Fxq -- "$sandbox" < <(sbx ls --quiet); then die "Sandbox $sandbox already exists."; fi
+launch=$(mktemp -d "${TMPDIR:-/tmp}/af-smoke.XXXXXX")
+trap cleanup EXIT
+mkdir "$launch/$name"
+git -C "$launch/$name" init -q
+git -C "$launch/$name" -c user.name=af-smoke -c user.email=af-smoke@example.invalid \
+    commit -q --allow-empty -m "chore: init"
+cd "$launch"
+
+step "Create $sandbox"
+run_af 'With:       claude' --mode collaboration --with claude "$name"
+
+step "Reuse it"
+run_af "Reusing sandbox $sandbox." --mode collaboration "$name"
+
+step "Write a marker to the agent data directory"
+# shellcheck disable=SC2016 # Expanded in the sandbox.
+in_sandbox '. /etc/sandbox-persistent.sh && echo kept > "$CLAUDE_CONFIG_DIR/af-smoke-marker"'
+
+step "Recreate it with another selection"
+run_af 'With:       claude,vscode' --mode collaboration --recreate --with claude,vscode "$name"
+# shellcheck disable=SC2016 # Expanded in the sandbox.
+[[ $(in_sandbox '. /etc/sandbox-persistent.sh && cat "$CLAUDE_CONFIG_DIR/af-smoke-marker"') == kept ]] ||
+    die "The agent data marker did not survive --recreate."
+
+step "Check the VS Code kit's prerequisite"
+in_sandbox 'test -s /etc/ld.so.cache' || die "/etc/ld.so.cache is missing, so VS Code Server would fail its check."
+
+step "Publish a port and check that it binds to loopback only"
+in_sandbox 'nohup python3 -m http.server 8080 --bind 0.0.0.0 --directory /tmp >/dev/null 2>&1 </dev/null &'
+sbx port publish "$sandbox" "$host_port:8080" >/dev/null
+bound=$(listeners "$host_port") || die "Nothing listens on host port $host_port."
+[[ $bound == *"127.0.0.1:$host_port"* && $bound != *"*:$host_port"* && $bound != *"0.0.0.0:$host_port"* ]] ||
+    die "Host port $host_port is not bound to loopback only:"$'\n'"$bound"
+for _ in 1 2 3 4 5; do
+    if curl -fsS --max-time 3 -o /dev/null "http://127.0.0.1:$host_port/"; then reached=true; break; fi
+    sleep 1
+done
+[[ ${reached:-false} == true ]] || die "The published port did not reach the sandbox."
+sbx port unpublish "$sandbox" "$host_port:8080" >/dev/null
+
+printf '\nAll host checks passed. Removing %s.\n' "$sandbox"

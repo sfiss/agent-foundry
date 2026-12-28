@@ -1,6 +1,6 @@
 # Workspace validation plan
 
-Use AgentFoundry itself to test the [implementation plan](implementation-plan.md). Record the commit, host OS, SBX version and any manual fixes for each run.
+Use AgentFoundry itself to test the [implementation plan](implementation-plan.md). Record the commit, host OS, SBX version and any manual fixes for each run. The [real-system checks](contributing.md#real-system-checks) automate the isolation, network, credential, `--recreate`, VS Code prerequisite and port checks.
 
 ## Verified local baseline
 
