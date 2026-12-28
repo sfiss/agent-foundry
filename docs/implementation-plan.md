@@ -9,7 +9,6 @@
 - [x] Install Codex and Claude Code in one sandbox and exercise native browser sign-in for each agent.
 - [x] Verify VS Code Remote SSH. Add the `foundry-vscode` kit for its prerequisites.
 - [ ] Complete the [isolation, network and credential checks](validation-plan.md#before-dogfooding).
-- [ ] Establish a versioned backup of both host directories outside the writable mounts. Include local commits and unfinished work.
 
 **Start dogfooding here.** Make the next AgentFoundry change inside this workspace. Keep sandbox creation, policy enforcement and recovery on the trusted host.
 
@@ -42,7 +41,6 @@ Automate the steps repeated during dogfooding. Keep the native commands in the s
 - [ ] Reuse the same host provisioning when adding a control interface.
 - [ ] Keep host helpers runnable with the documented prerequisites. Use an optional Taskfile or run extra tooling inside the workspace.
 - [ ] Add host recipes as platforms are tested. Each recipe should list supported OS versions and architectures, install commands, runtime prerequisites and cleanup steps. Reuse the same workspace bootstrap. Where local SBX is unavailable, document a remote host or evaluate another runtime against the same validation plan.
-- [ ] Document host directory backup, restore and deletion separately from sandbox provisioning and cleanup. A fresh setup must work without a backup.
 
 ## 4. Rebuild alongside the original
 

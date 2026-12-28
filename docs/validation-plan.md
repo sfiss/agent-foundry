@@ -47,7 +47,6 @@ The working tree based on `e6e471a` was exercised on Apple silicon macOS 26.6.2 
 ## Recovery and cleanup
 
 - [ ] Use `af --recreate` to replace a disposable sandbox with a different kit and the same host mounts. Verify local commits, staged and unstaged edits, untracked files, and persistent files survive. Check that host directory deletion is explicit and unrelated host configuration is intact.
-- [ ] Restore an independent backup into a disposable workspace. Compare branches, worktrees, uncommitted changes and persistent files. Verify recovery separately for any sandbox-only state covered by the backup.
 
 ## Optional integrations
 
