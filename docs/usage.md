@@ -46,7 +46,9 @@ Both modes require a project directory. Sandbox names use the normalized directo
 
 Each mode gets its own sandbox. The SBX terminal opens in `~/workspace`, where both modes expose `project-a_workdir` and `project-a_persistentdir`. The latter shares `./af-mounts/project-a_persistent/` on the host. See [environment management](architecture.md#environment-management) for the full layout.
 
-Run `af --help` for the CLI options. Start an agent in the printed workdir from the SBX terminal or use the printed SSH command. If you use VS Code Remote SSH, connect to the same hostname and open the same workdir. Before signing in, check the [host policy](architecture.md#host-policy).
+Run `af --help` for the CLI options. Start an agent in the printed workdir from the SBX terminal or use the printed SSH command. Before signing in, check the [host policy](architecture.md#host-policy).
+
+For VS Code Remote SSH, create the sandbox with the `foundry-vscode` kit, connect to the printed hostname, such as `project-a-collab.sbx`, and open the printed workdir. Install agent extensions in the remote window so they run in the sandbox.
 
 ## Add a tool kit
 
@@ -58,7 +60,7 @@ To install both agents in one new sandbox, run this from the parent directory of
 af --collab --kit foundry-codex,foundry-claude ./agent-foundry
 ```
 
-Pass one kit name for a single agent. The [Codex kit](../kits/foundry-codex/foundry-codex.yaml) bundles the complete Codex package. The [Claude Code kit](../kits/foundry-claude/foundry-claude.yaml) bundles the native Claude CLI.
+Pass one kit name for a single agent. The [Codex kit](../kits/foundry-codex/foundry-codex.yaml) bundles the complete Codex package. The [Claude Code kit](../kits/foundry-claude/foundry-claude.yaml) bundles the native Claude CLI. The [VS Code kit](../kits/foundry-vscode/foundry-vscode.dockerfile) adds the linker cache that VS Code Server's prerequisite check requires; the base image omits it.
 
 SBX fixes the kit composition at creation. Reopen an existing sandbox with `af` and the project target. Use `--recreate` to change its kits.
 
