@@ -28,6 +28,8 @@ elif args[0] == "inspect":
 elif args[0] == "rm":
     os.remove(path(args[-1]))
 elif args[0] == "create":
+    if os.environ.get("AFT_FAIL_CREATE"):
+        sys.exit("sbx stub: create failed")
     mounts = []
     for mount in values("--mount"):
         host, target = mount.split(":")

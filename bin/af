@@ -1,15 +1,43 @@
 #!/bin/bash
+# Provision and reuse AgentFoundry sandboxes. Runs under macOS's bash 3.2.
 set -euo pipefail
+unset CDPATH # An exported CDPATH redirects `cd` and makes it print.
+
+# To add a tool, list it here and add kits/foundry-<tool>.
+# An agent also needs an entry in agent_env, run_login and usage.
+readonly all_tools=(claude codex vscode)
+readonly agents=(claude codex)
+
+# Keep in sync with kits/foundry-vscode/foundry-vscode.dockerfile. The tests compare them.
+readonly base_image='docker.io/sbx/shell@sha256:897303c25b0eef2a4464a99efccb1d65bb3083d7180041c045aadeaa5022f0b2'
+
+# Mount roots inside the sandbox. Older sandboxes use the legacy root.
+readonly workspace=/home/agent/workspace
+readonly legacy_workspace=/workspace
+
+# Options, set by parse_args.
+login_agent=''
+mode_name=''
+requested_tools=''
+with_given=false
+recreate=false
+project_arg=''
+
+# State that cleanup needs when the script exits.
+stage=''
+created_storage=false
+
+# --- Messages ---
 
 usage() {
-    cat <<'EOF'
+    cat <<EOF
 Usage: af [--mode <mode>] [--with <tool>[,<tool>...]]... [--recreate] <projectdir>
        af login <agent> [--mode <mode>] <projectdir>
 
   --mode <mode>  delegation (default): seed a managed workdir from the project's local Git commit.
                  collaboration: mount the given project directory.
                  remote: not implemented yet.
-  --with <tool>  Install claude, codex or vscode. Repeat the flag or separate tools with commas.
+  --with <tool>  Install $(join_or "${all_tools[@]}"). Repeat the flag or separate tools with commas.
                  Defaults to the selection recorded when the sandbox was created.
                  Changing the selection of an existing sandbox requires --recreate.
   --recreate     Replace an existing sandbox, deleting its VM-local state.
@@ -28,27 +56,34 @@ fail() {
     exit 1
 }
 
-all_tools='claude codex vscode'
-
-kit_for() {
-    case "$1" in
-        claude) printf 'foundry-claude' ;;
-        codex) printf 'foundry-codex' ;;
-        vscode) printf 'foundry-vscode' ;;
-    esac
+usage_fail() {
+    printf 'af: %s\n\n' "$*" >&2
+    usage >&2
+    exit 2
 }
 
-# Print the selected tools in canonical order, separated by commas.
-normalize_tools() {
-    local selected=",$1," tool out=''
-    for tool in $all_tools; do
-        case "$selected" in
-            *",$tool,"*) out="$out${out:+,}$tool" ;;
-        esac
+# Print the arguments as "a, b or c".
+join_or() {
+    local out=$1
+    shift
+    while [[ $# -gt 1 ]]; do
+        out="$out, $1"
+        shift
     done
-    printf '%s' "$out"
+    printf '%s or %s' "$out" "$1"
 }
 
+# Print a command for this project, ready to paste: af_command <tools> [<option>]
+af_command() {
+    printf 'af --mode %s' "$mode_name"
+    if [[ -n $1 ]]; then printf ' --with %s' "$1"; fi
+    if [[ -n ${2:-} ]]; then printf ' %s' "$2"; fi
+    printf ' %q' "$project_arg"
+}
+
+# --- Tools. A selection is a comma-separated string. ---
+
+# has_tool <selection> <tool>
 has_tool() {
     case ",$1," in
         *",$2,"*) return 0 ;;
@@ -56,261 +91,367 @@ has_tool() {
     return 1
 }
 
-cli_dir=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
-kits_dir="$cli_dir/../kits"
-
-login_agent=''
-if [[ ${1:-} == login ]]; then
-    [[ $# -ge 2 ]] || fail "login requires an agent: claude or codex."
-    case "$2" in
-        claude|codex) login_agent=$2 ;;
-        *) fail "Unknown agent for login: $2. Use claude or codex." ;;
-    esac
-    shift 2
-fi
-
-mode_name=''
-requested_tools=''
-with_given=false
-recreate=false
-while [[ $# -gt 0 ]]; do
-    case "$1" in
-        -h|--help) usage; exit 0 ;;
-        --mode)
-            [[ -z $mode_name ]] || fail "Pass --mode once."
-            [[ $# -ge 2 ]] || fail "--mode requires delegation, collaboration or remote."
-            case "$2" in
-                delegation|collaboration|remote) mode_name=$2 ;;
-                *) fail "Unknown mode: $2. Use delegation, collaboration or remote." ;;
-            esac
-            shift 2
-            ;;
-        --with)
-            [[ -z $login_agent ]] || fail "login does not accept --with."
-            [[ $# -ge 2 && -n $2 ]] || fail "--with requires claude, codex or vscode."
-            case "$2" in
-                ,*|*,|*,,*) fail "--with contains an empty tool name." ;;
-            esac
-            IFS=, read -r -d '' -a tool_refs < <(printf '%s\0' "$2")
-            for tool in "${tool_refs[@]}"; do
-                case "$tool" in
-                    claude|codex|vscode) requested_tools="$requested_tools,$tool" ;;
-                    *) fail "Unknown tool: $tool. Use claude, codex or vscode." ;;
-                esac
-            done
-            with_given=true
-            shift 2
-            ;;
-        --recreate)
-            [[ -z $login_agent ]] || fail "login does not accept --recreate."
-            recreate=true
-            shift
-            ;;
-        --) shift; break ;;
-        -*) fail "Unknown option: $1" ;;
-        *) break ;;
-    esac
-done
-mode_name=${mode_name:-delegation}
-requested_tools=$(normalize_tools "$requested_tools")
-if [[ $# != 1 || -z $1 ]]; then
-    usage >&2
-    exit 2
-fi
-case "$mode_name" in
-    delegation) mode=delegate ;;
-    collaboration) mode=collab ;;
-    remote) fail "Remote mode is not implemented yet." ;;
-esac
-
-command -v sbx >/dev/null || fail "Install SBX and add it to PATH."
-launch_dir=$(pwd -P)
-project_dir=$(cd -P -- "$1" && pwd -P) || fail "Cannot open project directory: $1"
-project=$(printf '%s' "${project_dir##*/}" |
-    LC_ALL=C tr '[:upper:]' '[:lower:]' |
-    LC_ALL=C sed -E 's/[^a-z0-9]+/-/g; s/^-//; s/-$//')
-project=${project:0:54}
-project=${project%-}
-[[ -n $project ]] || fail "The project folder name must contain an ASCII letter or digit."
-case "$launch_dir$project_dir" in
-    *:*|*$'\n'*) fail "SBX mount paths must omit colons and line breaks." ;;
-esac
-
-sandbox="$project-$mode"
-storage="$launch_dir/af-mounts"
-persistent="$storage/${project}_persistent"
-managed="$storage/${project}_workdir"
-data="$storage/${sandbox}_data"
-source_record="$storage/.${project}.source"
-config_record="$storage/.${sandbox}.config"
-lock="$storage/.${project}.lock"
-workdir=$project_dir
-if [[ $mode == delegate ]]; then workdir=$managed; fi
-
-workspace="/home/agent/workspace"
-work_target="$workspace/${project}_workdir"
-persistent_target="$workspace/${project}_persistentdir"
-data_target="$workspace/${project}_data"
-
-recorded_tools=''
-has_record=false
-if [[ -f $config_record ]]; then
-    has_record=true
-    recorded_tools=$(sed -n 's/^with=//p' "$config_record")
-    recorded_tools=$(normalize_tools "$recorded_tools")
-fi
-
-mount_entry() {
-    local index=$1 field=$2
-    plutil -extract "host_mounts.$index.$field" raw -o - - <<< "$inspection"
-}
-
-# Check an existing sandbox's mounts under the given root.
-# Sets has_data_mount when the agent data mount is present.
-verify_mounts() {
-    local root=$1 count index target host access
-    local found_workdir='' found_persistent='' found_data=''
-    count=$(plutil -extract host_mounts raw -o - - <<< "$inspection") || return 1
-    [[ $count == 2 || $count == 3 ]] || return 1
-
-    index=0
-    while [[ $index -lt $count ]]; do
-        target=$(mount_entry "$index" container_target) || return 1
-        host=$(mount_entry "$index" host_path) || return 1
-        access=$(mount_entry "$index" read_only) || return 1
-        [[ $access == false ]] || return 1
-        case "$target" in
-            "$root/${project}_workdir") found_workdir=$host ;;
-            "$root/${project}_persistentdir") found_persistent=$host ;;
-            "$root/${project}_data") found_data=$host ;;
-            *) return 1 ;;
-        esac
-        index=$((index + 1))
+# Print a selection in canonical order, without duplicates.
+normalize_tools() {
+    local tool out=''
+    for tool in "${all_tools[@]}"; do
+        if has_tool "$1" "$tool"; then out="$out${out:+,}$tool"; fi
     done
-    [[ $found_workdir == "$workdir" && $found_persistent == "$persistent" ]] || return 1
-    if [[ $count == 3 ]]; then
-        [[ $found_data == "$data" ]] || return 1
-        has_data_mount=true
-    else
-        has_data_mount=false
-    fi
+    printf '%s' "$out"
 }
 
-for path in "$storage" "$persistent" "$managed" "$data" "$source_record" "$config_record"; do
-    [[ ! -L $path ]] || fail "Expected a local path without a symlink: $path"
-done
-mkdir -p -- "$storage"
-mkdir -- "$lock" 2>/dev/null || fail "Setup is locked at $lock."
-stage=''
+is_one_of() {
+    local wanted=$1 item
+    shift
+    for item in "$@"; do
+        if [[ $item == "$wanted" ]]; then return 0; fi
+    done
+    return 1
+}
+
+# Print the variable that points an agent at its data directory.
+agent_env() {
+    case "$1" in
+        claude) printf 'CLAUDE_CONFIG_DIR' ;;
+        codex) printf 'CODEX_HOME' ;;
+        *) fail "No data directory variable for agent: $1" ;;
+    esac
+}
+
+# --- Setup ---
+
+add_requested_tools() {
+    local tool tool_refs
+    case "$1" in
+        ,*|*,|*,,*) fail "--with contains an empty tool name." ;;
+    esac
+    IFS=, read -r -d '' -a tool_refs < <(printf '%s\0' "$1")
+    for tool in "${tool_refs[@]}"; do
+        is_one_of "$tool" "${all_tools[@]}" ||
+            fail "Unknown tool: $tool. Use $(join_or "${all_tools[@]}")."
+        requested_tools="$requested_tools,$tool"
+    done
+    with_given=true
+}
+
+set_project_arg() {
+    [[ -n $1 ]] || usage_fail "The project directory is empty."
+    [[ -z $project_arg ]] || usage_fail "Unexpected argument: $1. Pass one project directory."
+    project_arg=$1
+}
+
+parse_args() {
+    if [[ ${1:-} == login ]]; then
+        case "${2:-}" in
+            -h|--help) usage; exit 0 ;;
+            '') fail "login requires an agent: $(join_or "${agents[@]}")." ;;
+        esac
+        is_one_of "$2" "${agents[@]}" ||
+            fail "Unknown agent for login: $2. Use $(join_or "${agents[@]}")."
+        login_agent=$2
+        shift 2
+    fi
+
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            -h|--help) usage; exit 0 ;;
+            --mode)
+                [[ -z $mode_name ]] || fail "Pass --mode once."
+                [[ $# -ge 2 ]] || fail "--mode requires delegation, collaboration or remote."
+                case "$2" in
+                    delegation|collaboration|remote) mode_name=$2 ;;
+                    *) fail "Unknown mode: $2. Use delegation, collaboration or remote." ;;
+                esac
+                shift 2
+                ;;
+            --with)
+                [[ -z $login_agent ]] || fail "login does not accept --with."
+                [[ $# -ge 2 && -n $2 ]] || fail "--with requires $(join_or "${all_tools[@]}")."
+                add_requested_tools "$2"
+                shift 2
+                ;;
+            --recreate)
+                [[ -z $login_agent ]] || fail "login does not accept --recreate."
+                recreate=true
+                shift
+                ;;
+            --)
+                shift
+                while [[ $# -gt 0 ]]; do
+                    set_project_arg "$1"
+                    shift
+                done
+                ;;
+            -*) fail "Unknown option: $1" ;;
+            *) set_project_arg "$1"; shift ;;
+        esac
+    done
+
+    [[ -n $project_arg ]] || usage_fail "Pass a project directory."
+    mode_name=${mode_name:-delegation}
+    [[ $mode_name != remote ]] || fail "Remote mode is not implemented yet."
+    requested_tools=$(normalize_tools "$requested_tools")
+    readonly login_agent mode_name requested_tools with_given recreate project_arg
+}
+
+check_host() {
+    command -v sbx >/dev/null || fail "Install SBX and add it to PATH."
+    command -v plutil >/dev/null || fail "plutil is missing from PATH. af requires macOS, which includes it."
+}
+
+# Print the directory of this script, following symlinks to it.
+script_dir() {
+    local source=${BASH_SOURCE[0]} dir target
+    while [[ -L $source ]]; do
+        dir=$(cd -P -- "$(dirname -- "$source")" && pwd -P)
+        target=$(readlink "$source")
+        case "$target" in
+            /*) source=$target ;;
+            *) source="$dir/$target" ;;
+        esac
+    done
+    cd -P -- "$(dirname -- "$source")" && pwd -P
+}
+
+# Print a directory name as a sandbox-safe project name.
+project_name() {
+    local name
+    name=$(printf '%s' "$1" |
+        LC_ALL=C tr '[:upper:]' '[:lower:]' |
+        LC_ALL=C sed -E 's/[^a-z0-9]+/-/g; s/^-//; s/-$//')
+    name=${name:0:54}
+    printf '%s' "${name%-}"
+}
+
+# Set the names and host paths that the remaining functions read.
+resolve_paths() {
+    local launch_dir path
+    kits_dir="$(script_dir)/../kits"
+    launch_dir=$(pwd -P)
+    project_dir=$(cd -P -- "$project_arg" && pwd -P) || fail "Cannot open project directory: $project_arg"
+    project=$(project_name "${project_dir##*/}")
+    [[ -n $project ]] || fail "The project folder name must contain an ASCII letter or digit."
+    case "$launch_dir$project_dir" in
+        *:*|*$'\n'*) fail "SBX mount paths must omit colons and line breaks." ;;
+    esac
+
+    storage="$launch_dir/af-mounts"
+    persistent="$storage/${project}_persistent"
+    managed="$storage/${project}_workdir"
+    case "$mode_name" in
+        delegation) sandbox="$project-delegate"; workdir=$managed ;;
+        collaboration) sandbox="$project-collab"; workdir=$project_dir ;;
+    esac
+    data="$storage/${sandbox}_data"
+    source_record="$storage/.${project}.source"
+    config_record="$storage/.${sandbox}.config"
+    lock="$storage/.${project}.lock"
+    readonly kits_dir project_dir project storage persistent managed sandbox workdir \
+        data source_record config_record lock
+
+    for path in "$storage" "$persistent" "$managed" "$data" "$source_record" "$config_record"; do
+        [[ ! -L $path ]] || fail "Expected a local path without a symlink: $path"
+    done
+}
+
 cleanup() {
     if [[ -n $stage ]]; then rm -rf -- "$stage"; fi
     rm -f -- "$lock/source" "$lock/config"
     rmdir -- "$lock"
+    # Leave no empty af-mounts/ behind when setup fails early.
+    if [[ $created_storage == true ]]; then rmdir -- "$storage" 2>/dev/null || true; fi
 }
-trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
 
-sandboxes=$(sbx ls --quiet) || fail "Cannot list local sandboxes."
-reuseExistingSandbox=false
-has_data_mount=false
-if grep -Fxq -- "$sandbox" <<< "$sandboxes"; then
-    if [[ $recreate == true && $with_given == false && $has_record == false ]]; then
-        fail "Sandbox $sandbox has no recorded tool selection. Pass --with with --recreate."
+acquire_lock() {
+    if [[ ! -d $storage ]]; then
+        mkdir -p -- "$storage"
+        created_storage=true
     fi
-    if [[ $recreate == false && $with_given == true ]]; then
-        [[ $has_record == true ]] ||
+    if ! mkdir -- "$lock" 2>/dev/null; then
+        [[ -d $lock ]] || fail "Cannot create the setup lock: $lock"
+        fail "Setup is locked at $lock. If no other af process is using it, remove it with: rmdir $(printf '%q' "$lock")"
+    fi
+    trap cleanup EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+}
+
+release_lock() {
+    trap - EXIT INT TERM
+    cleanup
+}
+
+# --- Existing sandbox ---
+
+sandbox_exists() {
+    local sandboxes
+    sandboxes=$(sbx ls --quiet) || fail "Cannot list local sandboxes."
+    grep -Fxq -- "$sandbox" <<< "$sandboxes"
+}
+
+# Refuse a selection that the existing sandbox cannot satisfy: check_selection <has_record> <recorded>
+check_selection() {
+    local has_record=$1 recorded=$2
+    if [[ $has_record == false ]]; then
+        if [[ $recreate == true && $with_given == false ]]; then
+            fail "Sandbox $sandbox has no recorded tool selection. Pass --with with --recreate."
+        elif [[ $recreate == false && $with_given == true ]]; then
             fail "Sandbox $sandbox has no recorded tool selection. Add --recreate to replace it with '$requested_tools' and delete its VM-local state."
-        [[ $requested_tools == "$recorded_tools" ]] ||
-            fail "Sandbox $sandbox was created with --with '${recorded_tools:-none}'. Add --recreate to replace it with '$requested_tools' and delete its VM-local state."
-    fi
-    inspection=$(sbx inspect --json "$sandbox") || fail "Cannot inspect $sandbox."
-    if ! verify_mounts "$workspace"; then
-        verify_mounts /workspace || fail "Sandbox $sandbox has different mounts. Review it with sbx inspect $sandbox."
-        if [[ $recreate == false ]]; then
-            work_target="/workspace/${project}_workdir"
-            persistent_target="/workspace/${project}_persistentdir"
-            data_target="/workspace/${project}_data"
         fi
+    elif [[ $recreate == false && $with_given == true && $requested_tools != "$recorded" ]]; then
+        fail "Sandbox $sandbox was created with --with '${recorded:-none}'. Add --recreate to replace it with '$requested_tools' and delete its VM-local state."
     fi
-    reuseExistingSandbox=true
-elif [[ -n $login_agent ]]; then
-    fail "Sandbox $sandbox does not exist. Create it with: af --mode $mode_name --with $login_agent $1"
-fi
+}
 
-# The selection: --with if given, otherwise the recorded one.
-tools=$recorded_tools
-if [[ $with_given == true ]]; then tools=$requested_tools; fi
-if [[ -n $login_agent && $has_record == true ]] && ! has_tool "$tools" "$login_agent"; then
-    fail "Sandbox $sandbox was created without $login_agent. Add it with: af --mode $mode_name --with $(normalize_tools "$tools,$login_agent") --recreate $1"
-fi
+# Print one "<read_only>:<container_target>:<host_path>" line per mount.
+# Returns nonzero when the inspection has an unexpected format.
+read_mounts() {
+    local inspection=$1 count index=0 field value line
+    count=$(plutil -extract host_mounts raw -o - - <<< "$inspection") || return 1
+    [[ $count =~ ^[0-9]+$ ]] || return 1
+    while [[ $index -lt $count ]]; do
+        line=''
+        for field in read_only container_target host_path; do
+            value=$(plutil -extract "host_mounts.$index.$field" raw -o - - <<< "$inspection") || return 1
+            line="$line${line:+:}$value"
+        done
+        printf '%s\n' "$line"
+        index=$((index + 1))
+    done
+}
 
-if [[ -f $source_record ]]; then
-    [[ $(<"$source_record") == "$project_dir" ]] ||
-        fail "$storage already has a project named $project from a different source."
-elif [[ -e $source_record || -e $managed || -e $persistent ]]; then
-    fail "Existing project data has no source record in $storage."
-else
+# Check that a sandbox has this project's mounts, and no others, under a root.
+# The data mount is optional: mounts_match <mounts> <root>
+mounts_match() {
+    local mounts=$1 root=$2 line found_workdir=false found_persistent=false
+    while IFS= read -r line; do
+        case "$line" in
+            "false:$root/${project}_workdir:$workdir") found_workdir=true ;;
+            "false:$root/${project}_persistentdir:$persistent") found_persistent=true ;;
+            "false:$root/${project}_data:$data") ;;
+            *) return 1 ;;
+        esac
+    done <<< "$mounts"
+    [[ $found_workdir == true && $found_persistent == true ]]
+}
+
+# Refuse a login that would miss the agent or its data directory:
+# check_login <has_record> <recorded> <has_data_mount>
+check_login() {
+    local has_record=$1 recorded=$2 has_data_mount=$3
+    if [[ $has_record == true ]]; then
+        has_tool "$recorded" "$login_agent" ||
+            fail "Sandbox $sandbox was created without $login_agent. Add it with: $(af_command "$(normalize_tools "$recorded,$login_agent")" --recreate)"
+    elif [[ $has_data_mount == true ]]; then
+        fail "Sandbox $sandbox has no recorded tool selection, so the login might not persist. Replace the sandbox, deleting its VM-local state, with: $(af_command "$login_agent" --recreate)"
+    fi
+}
+
+# --- Host files ---
+
+check_source() {
+    if [[ -f $source_record ]]; then
+        [[ $(<"$source_record") == "$project_dir" ]] ||
+            fail "$storage already has a project named $project from a different source."
+    elif [[ -e $source_record || -e $managed || -e $persistent ]]; then
+        fail "Existing project data has no source record in $storage."
+    fi
+}
+
+check_git_checkout() {
+    local git_root
+    git_root=$(git -C "$project_dir" rev-parse --show-toplevel 2>/dev/null) ||
+        fail "Delegated mode requires a local Git checkout."
+    [[ $git_root == "$project_dir" ]] || fail "Pass the root of the local Git checkout."
+    git -C "$project_dir" rev-parse --quiet --verify HEAD >/dev/null ||
+        fail "Delegated mode requires an initial commit."
+}
+
+record_source() {
+    if [[ -f $source_record ]]; then return; fi
     printf '%s\n' "$project_dir" > "$lock/source"
     mv -- "$lock/source" "$source_record"
-fi
+}
 
-if [[ $mode == delegate ]]; then
-    if [[ ! -e $managed ]]; then
-        [[ $reuseExistingSandbox == false ]] || fail "Managed workdir is missing: $managed"
-        git_root=$(git -C "$project_dir" rev-parse --show-toplevel 2>/dev/null) ||
-            fail "Delegated mode requires a local Git checkout."
-        [[ $git_root == "$project_dir" ]] || fail "Pass the root of the local Git checkout."
-        commit=$(git -C "$project_dir" rev-parse --verify HEAD) ||
-            fail "Delegated mode requires an initial commit."
-        branch=$(git -C "$project_dir" symbolic-ref --quiet HEAD) || branch=''
-        branch=${branch#refs/heads/}
-        stage=$(mktemp -d "$storage/.${project}.clone.XXXXXX")
-        git clone --no-local --no-checkout -- "$project_dir" "$stage"
-        if [[ -n $branch ]]; then
-            git -C "$stage" -c core.hooksPath=/dev/null switch --force-create "$branch" "$commit"
-        else
-            git -C "$stage" -c core.hooksPath=/dev/null switch --detach "$commit"
-        fi
-        mv -- "$stage" "$managed"
-        stage=''
+# Clone the project's current commit into the managed workdir.
+seed_workdir() {
+    local commit branch
+    commit=$(git -C "$project_dir" rev-parse --verify HEAD)
+    branch=$(git -C "$project_dir" symbolic-ref --quiet HEAD) || branch=''
+    branch=${branch#refs/heads/}
+    stage=$(mktemp -d "$storage/.${project}.clone.XXXXXX")
+    git clone --no-local --no-checkout -- "$project_dir" "$stage"
+    if [[ -n $branch ]]; then
+        git -C "$stage" -c core.hooksPath=/dev/null switch --force-create "$branch" "$commit"
+    else
+        git -C "$stage" -c core.hooksPath=/dev/null switch --detach "$commit"
     fi
-    [[ -d $managed/.git ]] || fail "Managed workdir is missing its Git repository: $managed"
-fi
-mkdir -p -- "$persistent" "$data"
-for tool in claude codex; do
-    if has_tool "$tools" "$tool"; then mkdir -p -- "$data/.$tool"; fi
-done
+    mv -- "$stage" "$managed"
+    stage=''
+}
 
-if [[ $recreate == true && $reuseExistingSandbox == true ]]; then
-    printf 'Replacing %s. This deletes VM-local state and preserves the host mounts.\n' "$sandbox"
-    sbx rm --force "$sandbox"
-    reuseExistingSandbox=false
-fi
+# prepare_host_files <sandbox_exists> <tools>
+prepare_host_files() {
+    local exists=$1 tools=$2 seed=false agent
+    check_source
+    if [[ $mode_name == delegation && ! -e $managed ]]; then
+        [[ $exists == false ]] || fail "Managed workdir is missing: $managed"
+        check_git_checkout
+        seed=true
+    fi
+    record_source
+    if [[ $seed == true ]]; then seed_workdir; fi
+    if [[ $mode_name == delegation && ! -d $managed/.git ]]; then
+        fail "Managed workdir is missing its Git repository: $managed"
+    fi
 
-if [[ $reuseExistingSandbox == false ]]; then
-    kit_options=(--kit "$kits_dir/foundry-mounts")
-    for tool in $all_tools; do
-        if has_tool "$tools" "$tool"; then kit_options+=(--kit "$kits_dir/$(kit_for "$tool")"); fi
+    mkdir -p -- "$persistent" "$data"
+    for agent in "${agents[@]}"; do
+        if has_tool "$tools" "$agent"; then mkdir -p -- "$data/.$agent"; fi
     done
-    env -u SSH_AUTH_SOCK sbx create --name "$sandbox" --skills off --static-mcp none \
-        "${kit_options[@]}" --kit-arg "foundry-mounts.project=$project" \
-        --mount "$workdir:$work_target" --mount "$persistent:$persistent_target" \
-        --mount "$data:$data_target" \
-        docker.io/sbx/shell@sha256:897303c25b0eef2a4464a99efccb1d65bb3083d7180041c045aadeaa5022f0b2
-    has_data_mount=true
-    printf 'mode=%s\nwith=%s\ncreated=%s\n' "$mode_name" "$tools" \
+}
+
+# --- Sandbox ---
+
+check_kits() {
+    local tools=$1 name
+    for name in mounts ${tools//,/ }; do
+        [[ -f $kits_dir/foundry-$name/foundry-$name.yaml ]] ||
+            fail "Missing kit: $kits_dir/foundry-$name. Keep af and kits/ together in the AgentFoundry checkout."
+    done
+}
+
+record_selection() {
+    printf 'mode=%s\nwith=%s\ncreated=%s\n' "$mode_name" "$1" \
         "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$lock/config"
     mv -- "$lock/config" "$config_record"
-else
-    printf 'Reusing sandbox %s.\n' "$sandbox"
-fi
+}
 
-# Point the selected agents at the data mount. Rewritten on every start.
-if [[ $has_data_mount == true ]]; then
-    exports=''
-    if has_tool "$tools" claude; then exports="${exports}export CLAUDE_CONFIG_DIR=$data_target/.claude"$'\n'; fi
-    if has_tool "$tools" codex; then exports="${exports}export CODEX_HOME=$data_target/.codex"$'\n'; fi
+create_sandbox() {
+    local tools=$1 tool kit_options
+    kit_options=(--kit "$kits_dir/foundry-mounts")
+    for tool in ${tools//,/ }; do
+        kit_options+=(--kit "$kits_dir/foundry-$tool")
+    done
+    # Record first, so an interrupted or failed creation keeps the selection.
+    record_selection "$tools"
+    env -u SSH_AUTH_SOCK sbx create --name "$sandbox" --skills off --static-mcp none \
+        "${kit_options[@]}" --kit-arg "foundry-mounts.project=$project" \
+        --mount "$workdir:$workspace/${project}_workdir" \
+        --mount "$persistent:$workspace/${project}_persistentdir" \
+        --mount "$data:$workspace/${project}_data" \
+        "$base_image" ||
+        fail "Cannot create sandbox $sandbox. Host files are preserved. Retry with: $(af_command "$tools")"
+}
+
+# Point the selected agents at the data mount: write_exports <tools> <data_target>
+write_exports() {
+    local tools=$1 data_target=$2 agent exports=''
+    for agent in "${agents[@]}"; do
+        if has_tool "$tools" "$agent"; then
+            exports="${exports}export $(agent_env "$agent")=$data_target/.$agent"$'\n'
+        fi
+    done
     # shellcheck disable=SC2016 # The script expands its variables in the sandbox.
     printf '%s' "$exports" | env -u SSH_AUTH_SOCK ssh -a "$sandbox.sbx" '
         set -eu
@@ -327,34 +468,108 @@ if [[ $has_data_mount == true ]]; then
         fi
         cat "$new" > "$file"
         rm -f "$new"' || fail "Cannot write agent data exports in $sandbox."
-else
-    printf '\nNote: %s predates the agent data mount. Logins and sessions stay in the VM.\n' "$sandbox"
-    printf 'Run af with --recreate to keep them in %s.\n' "$data"
-fi
+}
 
-printf '\nConnect:    env -u SSH_AUTH_SOCK ssh -a %s.sbx\n' "$sandbox"
-printf 'Workdir:    %s\nPersistent: %s\n' "$work_target" "$persistent_target"
-if [[ $has_data_mount == true ]]; then printf 'Data:       %s\n' "$data_target"; fi
-if [[ $has_record == true || $reuseExistingSandbox == false ]]; then
-    printf 'With:       %s\n' "${tools:-none}"
-else
-    printf 'With:       unrecorded\n'
-fi
+# print_summary <root> <selection> <has_data_mount>
+print_summary() {
+    local root=$1 selection=$2 has_data_mount=$3
+    printf '\nConnect:    env -u SSH_AUTH_SOCK ssh -a %s.sbx\n' "$sandbox"
+    printf 'Workdir:    %s\n' "$root/${project}_workdir"
+    printf 'Persistent: %s\n' "$root/${project}_persistentdir"
+    if [[ $has_data_mount == true ]]; then printf 'Data:       %s\n' "$root/${project}_data"; fi
+    printf 'With:       %s\n' "$selection"
+}
 
-if [[ -n $login_agent ]]; then
-    trap - EXIT INT TERM
-    cleanup
-fi
+# Replace this process with the agent's login in the sandbox.
+run_login() {
+    local label command ssh_options=(-a -t)
+    case "$login_agent" in
+        claude)
+            label='Claude Code'
+            command='claude auth login'
+            ;;
+        codex)
+            label=Codex
+            command='codex login'
+            ssh_options+=(-o ExitOnForwardFailure=yes -L localhost:1455:127.0.0.1:1455)
+            ;;
+        *) fail "No login command for agent: $login_agent" ;;
+    esac
+    printf '\nOpen the sign-in link on this Mac when %s prints it.\n' "$label"
+    exec env -u SSH_AUTH_SOCK ssh "${ssh_options[@]}" "$sandbox.sbx" \
+        ". /etc/sandbox-persistent.sh; if ! command -v $login_agent >/dev/null; then echo \"$label is missing from this sandbox. Recreate it with --with $login_agent.\" >&2; exit 127; fi; exec $command"
+}
 
-if [[ $login_agent == codex ]]; then
-    printf '\nOpen the sign-in link on this Mac when Codex prints it.\n'
-    exec env -u SSH_AUTH_SOCK ssh -a -t -o ExitOnForwardFailure=yes \
-        -L localhost:1455:127.0.0.1:1455 "$sandbox.sbx" \
-        '. /etc/sandbox-persistent.sh; if ! command -v codex >/dev/null; then echo "Codex is missing from this sandbox. Recreate it with --with codex." >&2; exit 127; fi; exec codex login'
-fi
+main() {
+    local exists=false has_record=false has_data_mount=true
+    local tools='' root=$workspace inspection mounts
 
-if [[ $login_agent == claude ]]; then
-    printf '\nOpen the sign-in link on this Mac when Claude Code prints it.\n'
-    exec env -u SSH_AUTH_SOCK ssh -a -t "$sandbox.sbx" \
-        '. /etc/sandbox-persistent.sh; if ! command -v claude >/dev/null; then echo "Claude Code is missing from this sandbox. Recreate it with --with claude." >&2; exit 127; fi; exec claude auth login'
-fi
+    parse_args "$@"
+    check_host
+    resolve_paths
+    acquire_lock
+
+    if [[ -f $config_record ]]; then
+        has_record=true
+        tools=$(normalize_tools "$(sed -n 's/^with=//p' "$config_record")")
+    fi
+
+    if sandbox_exists; then
+        exists=true
+        check_selection "$has_record" "$tools"
+        inspection=$(sbx inspect --json "$sandbox") || fail "Cannot inspect $sandbox."
+        mounts=$(read_mounts "$inspection") ||
+            fail "Cannot read the mounts of $sandbox. This SBX version may use a different format. Review it with: sbx inspect --json $sandbox"
+        if ! mounts_match "$mounts" "$root"; then
+            root=$legacy_workspace
+            mounts_match "$mounts" "$root" ||
+                fail "Sandbox $sandbox has different mounts. Review it with sbx inspect $sandbox."
+        fi
+        case "$mounts" in
+            *":$root/${project}_data:"*) ;;
+            *) has_data_mount=false ;;
+        esac
+        if [[ -n $login_agent ]]; then check_login "$has_record" "$tools" "$has_data_mount"; fi
+    elif [[ -n $login_agent ]]; then
+        fail "Sandbox $sandbox does not exist. Create it with: $(af_command "$login_agent")"
+    fi
+
+    if [[ $with_given == true ]]; then tools=$requested_tools; fi
+    # Check the kits before deleting anything.
+    if [[ $exists == false || $recreate == true ]]; then check_kits "$tools"; fi
+    prepare_host_files "$exists" "$tools"
+
+    if [[ $exists == true && $recreate == true ]]; then
+        printf 'Replacing %s. This deletes VM-local state and preserves the host mounts.\n' "$sandbox"
+        sbx rm --force "$sandbox"
+        exists=false
+    fi
+    if [[ $exists == false ]]; then
+        create_sandbox "$tools"
+        root=$workspace
+        has_record=true
+        has_data_mount=true
+    else
+        printf 'Reusing sandbox %s.\n' "$sandbox"
+    fi
+
+    if [[ $has_data_mount == false ]]; then
+        printf '\nNote: %s predates the agent data mount. Logins and sessions stay in the VM.\n' "$sandbox"
+        printf 'Run af with --recreate to keep them in %s.\n' "$data"
+    elif [[ $has_record == false ]]; then
+        printf '\nNote: %s has no recorded tool selection. Its agent data settings are unchanged.\n' "$sandbox"
+        printf 'Run af with --recreate --with <tool> to record one. This deletes VM-local state.\n'
+    else
+        write_exports "$tools" "$root/${project}_data"
+    fi
+
+    if [[ $has_record == true ]]; then tools=${tools:-none}; else tools=unrecorded; fi
+    print_summary "$root" "$tools" "$has_data_mount"
+
+    if [[ -n $login_agent ]]; then
+        release_lock
+        run_login
+    fi
+}
+
+main "$@"

@@ -61,7 +61,7 @@ flowchart TB
 1. Resolve the project path and prepare the host directories before creating the sandbox.
 2. In Delegated mode, provision the managed workdir on first start. Clone from the local repo and check out the host's current branch at its local commit, including any unpushed commits. Pending host edits stay in the original folder. On later starts, preserve the managed workdir's current branch and edits.
 3. Create or reuse a mode-specific sandbox, such as `agent-foundry-collab` or `agent-foundry-delegate`. Check the recorded project source, tool selection and mount sources before reusing or replacing an existing sandbox.
-4. Point each selected agent at its folder in the data directory, `.claude` or `.codex`, through `CLAUDE_CONFIG_DIR` or `CODEX_HOME` in `/etc/sandbox-persistent.sh`. `af` rewrites this block on every start.
+4. Point each selected agent at its folder in the data directory, `.claude` or `.codex`, through `CLAUDE_CONFIG_DIR` or `CODEX_HOME` in `/etc/sandbox-persistent.sh`. `af` rewrites this block on every start, unless the sandbox has no recorded selection.
 
 The persistent directory is shared across modes for the same project and holds project coordination files. The data directory belongs to one sandbox and holds agent logins and sessions, so two sandboxes never share credentials or session history. Open the mounted workdir in the editor or agent session. T3 Code is planned as a session interface over SSH. Host-side provisioning stays with `af` and SBX.
 

@@ -31,7 +31,7 @@ For future macOS terminal sessions, add the following line to `~/.zshrc`, replac
 export PATH="/path/to/agent-foundry/bin:$PATH"
 ```
 
-Open a new terminal or run `source ~/.zshrc`. Keep the script and kits together in the checkout.
+Open a new terminal or run `source ~/.zshrc`. Keep the script and kits together in the checkout. A symlink to `bin/af` from a directory already on PATH also works.
 
 ## Use cases
 
@@ -119,6 +119,6 @@ To replace a sandbox, pass `--recreate`. Without `--with`, the replacement uses 
 af --mode collaboration --recreate --with claude,codex,vscode ./agent-foundry
 ```
 
-`--recreate` removes the existing VM without another prompt, including its running sessions and other VM-local files. The host workdir, persistent directory and data directory survive, so agent logins and saved sessions carry over. Sandboxes without a recorded selection require `--with`. If the sandbox is absent, `af` creates it normally.
+`--recreate` removes the existing VM without another prompt, including its running sessions and other VM-local files. The host workdir, persistent directory and data directory survive, so agent logins and saved sessions carry over. Sandboxes without a recorded selection require `--with`. If creating the replacement fails, `af` keeps the new selection and prints the command to retry. If the sandbox is absent, `af` creates it normally.
 
 If a setup was interrupted and reports a stale lock, check that no `af` process is using the reported directory, then remove the empty lock with `rmdir` and retry.
