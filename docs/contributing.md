@@ -1,5 +1,17 @@
 # Contributing
 
+## Tests and linting
+
+| Command | Checks | Requires |
+|---|---|---|
+| `make lint` | ShellCheck over the shell scripts in `bin/`, `.githooks/` and `test/`. | ShellCheck or Docker |
+| `make test` | The [`af` tests](../test/af.bats) under bash 3.2, the version macOS ships. | Docker |
+| `make check` | Both. | Docker |
+
+The tests replace `sbx`, `ssh` and, off macOS, `plutil` with [stand-ins](../test/stubs/), so they need no sandbox. On macOS, `bats test` runs them with the system bash and `plutil`. Real SBX behavior stays in the [validation plan](validation-plan.md).
+
+The versioned pre-commit hook runs `test/lint` when a commit changes a file under `bin/`, `.githooks/` or `test/`. Enable it with the commit-message hook below.
+
 ## Commit messages
 
 Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) for new commits. Write a subject as `type: description` or `type(scope): description`. Use `feat` for features, `fix` for fixes, and `docs` for documentation. Put `!` before the colon for a breaking change, or use a `BREAKING CHANGE:` footer.
@@ -12,13 +24,13 @@ docs: explain Collaborative and Delegated modes
 
 ### Local enforcement
 
-In a trusted AgentFoundry checkout, enable the versioned Git hook:
+In a trusted AgentFoundry checkout, enable the versioned Git hooks:
 
 ```sh
 git config --local core.hooksPath .githooks
 ```
 
-Git runs the hook before recording a commit. Configure it once per independent clone, including a Delegated checkout. Collaborative mode shares the host checkout's Git configuration. If the checkout already uses a custom hook path, integrate the [commit-msg check](../.githooks/commit-msg) there before replacing that setting.
+Git runs the hooks before recording a commit. Configure it once per independent clone, including a Delegated checkout. Collaborative mode shares the host checkout's Git configuration. If the checkout already uses a custom hook path, integrate the [commit-msg check](../.githooks/commit-msg) there before replacing that setting.
 
 ### GitHub enforcement
 

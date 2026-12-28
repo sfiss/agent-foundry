@@ -20,7 +20,8 @@
 - [ ] Exercise the private Docker engine with a small Compose test service and a loopback-only forwarded port.
 - [x] Add a local Conventional Commits hook and a GitHub Actions check for pull request commits.
 - [ ] Require the commit-message check in the GitHub ruleset once the remote exists.
-- [ ] Add GitHub Actions checks for scripts and documentation on GitHub-hosted runners.
+- [x] Add local ShellCheck and bash 3.2 `af` tests, with linting enforced by a pre-commit hook. See [contributing](contributing.md#tests-and-linting).
+- [ ] Add GitHub Actions checks for scripts and documentation on GitHub-hosted runners. See the [backlog](backlog.md#script-tests-on-github-actions).
 
 ## 3. Capture the working setup in Git
 

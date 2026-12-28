@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""Stand-in for the SBX CLI. Keeps sandboxes as JSON files in $AFT_STATE."""
+import json
+import os
+import sys
+
+state = os.environ["AFT_STATE"]
+args = sys.argv[1:]
+with open(os.path.join(state, "calls"), "a") as log:
+    log.write("sbx " + " ".join(args) + "\n")
+
+
+def path(name):
+    return os.path.join(state, name + ".sandbox.json")
+
+
+def values(flag):
+    return [args[i + 1] for i, arg in enumerate(args) if arg == flag]
+
+
+if args[0] == "ls":
+    for entry in sorted(os.listdir(state)):
+        if entry.endswith(".sandbox.json"):
+            print(entry[: -len(".sandbox.json")])
+elif args[0] == "inspect":
+    with open(path(args[-1])) as f:
+        print(f.read())
+elif args[0] == "rm":
+    os.remove(path(args[-1]))
+elif args[0] == "create":
+    mounts = []
+    for mount in values("--mount"):
+        host, target = mount.split(":")
+        mounts.append({"host_path": host, "container_target": target, "read_only": False})
+    sandbox = {
+        "host_mounts": mounts,
+        "kits": [os.path.basename(kit) for kit in values("--kit")],
+        "kit_args": values("--kit-arg"),
+    }
+    with open(path(values("--name")[0]), "w") as f:
+        json.dump(sandbox, f)
+else:
+    sys.exit("sbx stub: unsupported command: " + args[0])

@@ -1,0 +1,2 @@
+#!/bin/sh
+echo "claude $* CLAUDE_CONFIG_DIR=${CLAUDE_CONFIG_DIR:-unset}"

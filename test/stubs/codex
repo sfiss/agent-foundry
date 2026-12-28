@@ -1,0 +1,2 @@
+#!/bin/sh
+echo "codex $* CODEX_HOME=${CODEX_HOME:-unset}"

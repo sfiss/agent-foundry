@@ -148,7 +148,6 @@ workdir=$project_dir
 if [[ $mode == delegate ]]; then workdir=$managed; fi
 
 workspace="/home/agent/workspace"
-mount_root=$workspace
 work_target="$workspace/${project}_workdir"
 persistent_target="$workspace/${project}_persistentdir"
 data_target="$workspace/${project}_data"
@@ -229,7 +228,6 @@ if grep -Fxq -- "$sandbox" <<< "$sandboxes"; then
     if ! verify_mounts "$workspace"; then
         verify_mounts /workspace || fail "Sandbox $sandbox has different mounts. Review it with sbx inspect $sandbox."
         if [[ $recreate == false ]]; then
-            mount_root=/workspace
             work_target="/workspace/${project}_workdir"
             persistent_target="/workspace/${project}_persistentdir"
             data_target="/workspace/${project}_data"
@@ -313,6 +311,7 @@ if [[ $has_data_mount == true ]]; then
     exports=''
     if has_tool "$tools" claude; then exports="${exports}export CLAUDE_CONFIG_DIR=$data_target/.claude"$'\n'; fi
     if has_tool "$tools" codex; then exports="${exports}export CODEX_HOME=$data_target/.codex"$'\n'; fi
+    # shellcheck disable=SC2016 # The script expands its variables in the sandbox.
     printf '%s' "$exports" | env -u SSH_AUTH_SOCK ssh -a "$sandbox.sbx" '
         set -eu
         file=/etc/sandbox-persistent.sh

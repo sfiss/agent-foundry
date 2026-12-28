@@ -1,0 +1,6 @@
+#!/bin/sh
+# Lint shell scripts when a commit changes one.
+set -eu
+changed=$(git diff --cached --name-only --diff-filter=ACMR -- bin .githooks test)
+[ -n "$changed" ] || exit 0
+exec test/lint

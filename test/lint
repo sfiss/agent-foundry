@@ -1,0 +1,25 @@
+#!/bin/sh
+# Lint the repository's shell scripts with ShellCheck, from PATH or Docker.
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+image=koalaman/shellcheck@sha256:c9a9cafadb136460fb5a362f6d111427486be1762adb3493d80a56a53c1cc00f
+
+files=$(git ls-files --cached --others --exclude-standard -- bin .githooks test |
+    while IFS= read -r file; do
+        [ -f "$file" ] || continue
+        case $(head -n 1 "$file") in
+            '#!/bin/sh'*|'#!/bin/bash'*|'#!/usr/bin/env bash'*|'#!/usr/bin/env bats'*)
+                printf '%s\n' "$file" ;;
+        esac
+    done)
+[ -n "$files" ] || exit 0
+
+# shellcheck disable=SC2086 # Split the file list; paths contain no spaces.
+if command -v shellcheck >/dev/null; then
+    shellcheck $files
+elif command -v docker >/dev/null; then
+    docker run --rm -v "$PWD:/mnt:ro" -w /mnt "$image" $files
+else
+    echo 'Install ShellCheck (brew install shellcheck) or Docker to lint shell scripts.' >&2
+    exit 1
+fi

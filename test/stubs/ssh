@@ -1,0 +1,9 @@
+#!/bin/bash
+# Stand-in for ssh into a sandbox. Runs the remote command locally, with the
+# sandbox's environment file redirected into $AFT_STATE.
+set -eu
+printf 'ssh %s\n' "${*:1:$#-1}" >> "$AFT_STATE/calls"
+command=${*: -1}
+command=${command//\/etc\/sandbox-persistent.sh/$AFT_STATE/sandbox-persistent.sh}
+touch "$AFT_STATE/sandbox-persistent.sh"
+exec bash -c "$command"
