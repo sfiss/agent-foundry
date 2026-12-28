@@ -48,7 +48,13 @@ Each mode gets its own sandbox. The SBX terminal opens in `~/workspace`, where b
 
 Run `af --help` for the CLI options. Start an agent in the printed workdir from the SBX terminal or use the printed SSH command. Before signing in, check the [host policy](architecture.md#host-policy).
 
-For VS Code Remote SSH, create the sandbox with the `foundry-vscode` kit, connect to the printed hostname, such as `project-a-collab.sbx`, and open the printed workdir. Install agent extensions in the remote window so they run in the sandbox.
+For VS Code Remote SSH, create the sandbox with the `foundry-vscode` kit, connect to the printed hostname, such as `project-a-collab.sbx`, and open the printed workdir. Install agent extensions in the remote window so they run in the sandbox. To install them on every sandbox automatically, add their IDs to `remote.SSH.defaultExtensions` in your VS Code **User** settings on the Mac:
+
+```json
+"remote.SSH.defaultExtensions": ["anthropic.claude-code", "openai.chatgpt"]
+```
+
+Settings in the **Remote** tab are stored in the VM and are lost when the sandbox is recreated.
 
 ## Add a tool kit
 

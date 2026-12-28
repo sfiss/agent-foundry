@@ -11,13 +11,15 @@ The working tree based on `e6e471a` was exercised on Apple silicon macOS 26.6.2 
 | Workspace | Collaborative opened the host checkout. Delegated seeded the local commit without source edits and preserved its own branch and edits on reuse. Both modes saw the shared persistent file. |
 | Agents | Codex 0.180.0 and Claude Code 2.1.352 loaded together. Codex's background server started from the complete package. Both browser sign-in flows were exercised. |
 | Replacement | A disposable sandbox was recreated with a different kit. Its workdir and persistent files survived, and the replacement loaded the requested kit. |
+| VS Code | Remote SSH opened the Collaborative workdir and ran the Claude Code extension in the VM. VS Code Server's prerequisite check first failed because the base image lacks `/etc/ld.so.cache`; running `ldconfig` in the VM fixed it. The `foundry-vscode` kit packages that fix. |
 | Isolation checks | SSH opened the intended VM. The sandbox reported its own Docker engine and no forwarded SSH agent socket. The active network policy used a deny fallback with development and provider allow rules. |
 
 ## Before dogfooding
 
 - [ ] Setup uses only the documented host prerequisites and changes. Agent backends, project dependencies and services run inside the sandbox.
 
-- [ ] Open the Collaborative workdir with VS Code Remote SSH and verify round-trip edits.
+- [x] Open the Collaborative workdir with VS Code Remote SSH and verify round-trip edits.
+- [ ] Create a sandbox with the `foundry-vscode` kit and confirm VS Code connects without a manual fix.
 - [ ] The sandbox cannot access the host Docker socket, unrelated host files or another project’s VM.
 - [ ] Allowed endpoints work, denied destinations stay blocked, forwarded ports bind only to loopback and host SSH agent forwarding is disabled.
 - [ ] Only project-scoped credentials are available. Master keys and deployment credentials stay outside the VM.

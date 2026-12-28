@@ -7,7 +7,8 @@
 - [x] Document the tested runtime and [macOS setup](usage.md#host-setup).
 - [x] Create the first Collaborative sandbox with two mounts. Verify SSH and access to the working checkout.
 - [x] Install Codex and Claude Code in one sandbox and exercise native browser sign-in for each agent.
-- [ ] Verify VS Code Remote SSH and complete the [isolation, network and credential checks](validation-plan.md#before-dogfooding).
+- [x] Verify VS Code Remote SSH. Add the `foundry-vscode` kit for its prerequisites.
+- [ ] Complete the [isolation, network and credential checks](validation-plan.md#before-dogfooding).
 - [ ] Establish a versioned backup of both host directories outside the writable mounts. Include local commits and unfinished work.
 
 **Start dogfooding here.** Make the next AgentFoundry change inside this workspace. Keep sandbox creation, policy enforcement and recovery on the trusted host.
