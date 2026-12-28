@@ -65,7 +65,7 @@ allowed_endpoint_works() {
 }
 
 # The proxy terminates TLS and answers 403 itself, whether the domain is blocked or awaits approval.
-# An unapproved domain leaves a pending approval on the host; deny it to keep it blocked.
+# An unapproved domain leaves a pending approval on the host. Dismiss it there.
 denied_endpoint_blocked() {
     local response
     response=$(curl -s --max-time 8 -w '\n%{http_code}' https://example.com)
