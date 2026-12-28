@@ -24,6 +24,7 @@ The restructured `af` on `fix/af-review` (`3c659f7`) was then exercised with rea
 | Isolation | The Docker socket served the sandbox's own engine. Only the workdir, persistent and data directories were mounted from the host. The VM sat on a point-to-point `/31` link with the gateway as its only neighbor; reaching another project's VM was not tried. |
 | Network | The policy allowed 200 hosts with a deny fallback. GitHub, npm, PyPI and the Anthropic API worked. Other domains and raw IPs returned 403, and direct connections, DNS and host ports carried no traffic. No SSH agent socket was present. `sbx port publish` bound the host side to `127.0.0.1` only and reached a server in the sandbox. |
 | Credentials | No cloud, cluster, registry or Git credentials were present apart from the agent logins in the data directory. `GH_TOKEN` was a placeholder that GitHub rejected, and the proxy injected no GitHub credential. Set a repository-scoped token with `sbx secret set github` before pushing. |
+| GitHub token | After `af github-token` stored a repository-scoped token in the Keychain, the sandbox pushed to `origin`, and GitHub denied a push to another repository of the same account. `GH_TOKEN` in the VM stayed a placeholder. |
 
 ## Before dogfooding
 
@@ -36,7 +37,7 @@ The restructured `af` on `fix/af-review` (`3c659f7`) was then exercised with rea
 - [x] Allowed endpoints work, denied destinations stay blocked, forwarded ports bind only to loopback and host SSH agent forwarding is disabled.
 - [x] Only project-scoped credentials are available. Master keys and deployment credentials stay outside the VM.
 
-- [ ] Store a GitHub token with `af github-token` on macOS. Confirm that the sandbox can push to the origin repository but not to another one, and that the token is absent from the VM.
+- [x] Store a GitHub token with `af github-token` on macOS. Confirm that the sandbox can push to the origin repository but not to another one, and that the token is absent from the VM.
 
 ## Daily workflow
 
