@@ -18,10 +18,11 @@
 - [ ] Exercise independent terminal sessions with tmux.
 - [ ] Set up per-task Git worktrees and shared Markdown handoffs. Use one session to implement a setup improvement and another to review it locally.
 - [ ] Exercise the private Docker engine with a small Compose test service and a loopback-only forwarded port.
-- [x] Add a local Conventional Commits hook and a GitHub Actions check for pull request commits.
-- [ ] Require the commit-message check in the GitHub ruleset once the remote exists.
+- [x] Add a local Conventional Commits hook and a GitHub Actions check for new commits.
+- [ ] Add the GitHub ruleset that blocks force pushes and deletion of `main`. See [GitHub enforcement](contributing.md#github-enforcement).
 - [x] Add local ShellCheck and bash 3.2 `af` tests, with linting enforced by a pre-commit hook. See [contributing](contributing.md#tests-and-linting).
-- [ ] Add GitHub Actions checks for scripts and documentation on GitHub-hosted runners. See the [backlog](backlog.md#script-tests-on-github-actions).
+- [x] Add GitHub Actions checks for scripts on GitHub-hosted Linux and macOS runners. See [workflow](contributing.md#workflow).
+- [ ] Add a documentation check, such as relative link validation.
 
 ## 3. Capture the working setup in Git
 

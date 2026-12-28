@@ -1,5 +1,19 @@
 # Contributing
 
+## Workflow
+
+Develop trunk-based: commit to `main` and push after `make check` passes. Use a short-lived branch only for a change that needs validation on the host before it lands, and merge it once validated. Pull requests are optional.
+
+GitHub Actions runs on each push to `main` and on pull requests:
+
+| Workflow | Job | Checks |
+|---|---|---|
+| [Checks](../.github/workflows/checks.yml) | Lint and tests (Linux containers) | `make check` on `ubuntu-latest` |
+| | Tests (macOS bash 3.2) | `bats test` on `macos-latest` with the system `/bin/bash` and jq |
+| [Commit policy](../.github/workflows/commit-messages.yml) | Conventional Commit messages | Each new commit's subject |
+
+Fix a failing run on `main` before pushing other work.
+
 ## Tests and linting
 
 | Command | Checks | Requires |
@@ -47,6 +61,6 @@ Git runs the hooks before recording a commit. Configure it once per independent 
 
 ### GitHub enforcement
 
-The `Conventional Commit messages` workflow job checks each commit introduced by a pull request. After its first run on GitHub, configure a ruleset for the default branch that requires a pull request and this status check. Local hooks can be bypassed, so branch enforcement belongs on GitHub too. [GitHub rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository)
+The `Conventional Commit messages` job checks each commit pushed to `main` or added by a pull request. It reports after the push, so the local hook stays the first line of enforcement. Configure a ruleset for the default branch that blocks force pushes and deletion, without requiring pull requests. [GitHub rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository)
 
-If GitHub offers commit metadata restrictions for the repository, apply the pattern from the hook as a **commit message must match** rule. This also covers commit messages created when GitHub merges a pull request. With squash merges, set the default squash message to the pull request title and use a Conventional Commit title. [GitHub squash settings](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/configuring-commit-squashing-for-pull-requests)
+If GitHub offers commit metadata restrictions for the repository, apply the pattern from the hook as a **commit message must match** rule. It rejects a bad push before it lands, including commits GitHub creates when merging a pull request. With squash merges, set the default squash message to the pull request title and use a Conventional Commit title. [GitHub squash settings](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/configuring-commit-squashing-for-pull-requests)

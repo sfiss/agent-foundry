@@ -1,0 +1,31 @@
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Lint and tests (Linux containers)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      # ShellCheck, then the suite under bash 3.2 and on Debian with a real Secret Service.
+      - run: make check
+
+  macos:
+    name: Tests (macOS bash 3.2)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: brew install bats-core
+      # af runs under the system /bin/bash 3.2, with the runner's jq.
+      - run: bats test

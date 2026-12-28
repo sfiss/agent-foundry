@@ -10,12 +10,6 @@ Pick this up when the first remote-only project needs it. Private Git authentica
 
 Evaluate T3 Code linked environments after single-sandbox T3 access works. Confirm the source T3 server can reach the destination through an allowed route. Start with a one-way link and verify a handoff, the destination worktree, and the returned result. The host can copy Markdown handoffs between persistent directories in the meantime.
 
-## Script tests on GitHub Actions
-
-Run `test/lint` and `bats test` on a `macos-latest` runner for pull requests. This checks `af` against the real `/bin/bash` 3.2, which local runs approximate with a bash 3.2 container. Install ShellCheck and bats-core with Homebrew. Run `make test` on `ubuntu-latest` for the Debian and Secret Service run.
-
-Pick this up once the repository has a GitHub remote.
-
 ## Agent commit authors
 
 Bake per-agent `GIT_AUTHOR_NAME` and `GIT_AUTHOR_EMAIL` into the agent kits, so agents author their commits and the human stays the committer. Use `/etc/claude-code/managed-settings.json` for Claude Code and a wrapper or Codex's shell environment setting for Codex. One VM can run both agents, so a sandbox-wide variable cannot distinguish them.
