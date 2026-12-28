@@ -1,0 +1,7 @@
+# Documentation
+
+- **Be concise.** Use the fewest words that preserve meaning, constraints and rationale. Prefer diagrams for relationships, tables for comparisons and bullets for lists. Skip prose that repeats a visual.
+- **Write for reuse.** Describe the project and its workflows without first-person narration. Use direct instructions for procedures.
+- **Keep each document focused.** Include only what answers the reader’s question. Link to the document that owns related details.
+- **Separate design from planning.** The README introduces the project. Architecture explains components, boundaries and decisions. Plans and roadmaps own milestones, tasks, checkboxes and progress.
+- **Review before finishing.** Cut repetition, move misplaced content and verify affected links.
