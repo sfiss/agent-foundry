@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Tests af against stand-ins for sbx, ssh and, off macOS, plutil.
+# Tests af against stand-ins for sbx, ssh, uname and the secret stores.
 # End each `[[ ]]` check with `|| false`: bash 3.2 ignores its failure otherwise.
 
 setup() {
@@ -8,9 +8,7 @@ setup() {
     export AFT_STATE="$BATS_TEST_TMPDIR/state"
     launch="$BATS_TEST_TMPDIR/launch"
     mkdir -p "$AFT_STATE" "$launch/proj"
-    PATH="$repo/test/stubs:$PATH"
-    if ! command -v plutil >/dev/null; then PATH="$repo/test/stubs-linux:$PATH"; fi
-    export PATH
+    export PATH="$repo/test/stubs:$PATH"
     git -C "$launch/proj" init -q
     git -C "$launch/proj" -c user.email=test@example.com -c user.name=test \
         commit -q --allow-empty -m init
@@ -30,6 +28,32 @@ sandbox_field() {
 
 exports() {
     cat "$AFT_STATE/sandbox-persistent.sh"
+}
+
+# Pretend to run on a host OS, with stand-ins for its secret store: platform <uname -s>
+platform() {
+    mkdir -p "$BATS_TEST_TMPDIR/platform"
+    printf '#!/bin/sh\necho %s\n' "$1" > "$BATS_TEST_TMPDIR/platform/uname"
+    chmod +x "$BATS_TEST_TMPDIR/platform/uname"
+    export PATH="$BATS_TEST_TMPDIR/platform:$repo/test/stubs-secrets:$PATH"
+}
+
+origin() {
+    git -C "$launch/proj" remote add origin "$1"
+}
+
+# Store a token as `af github-token` would, with the token on stdin.
+store_token() {
+    cd "$launch" || return
+    run "$AF" github-token ./proj <<< "$1"
+}
+
+# Run the lookup command that af gave sbx for a sandbox.
+sandbox_token() {
+    local command
+    command=$(sed -n "s/^$1 github //p" "$AFT_STATE/secrets" | tail -n 1)
+    [ -n "$command" ] || return 1
+    sh -c "$command"
 }
 
 # Write a sandbox that predates the data mount and the recorded selection.
@@ -287,13 +311,13 @@ export CODEX_HOME=$workspace/proj_data/.codex
     [[ $status -eq 1 && $output == *"Cannot read the mounts of proj-collab"* ]] || false
 }
 
-@test "a missing plutil is reported before setup" {
+@test "a missing jq is reported before setup" {
     # Provide only what af needs to reach the check.
     mkdir "$BATS_TEST_TMPDIR/tools"
     ln -s "$repo/test/stubs/sbx" "$BATS_TEST_TMPDIR/tools/sbx"
     cd "$launch"
     PATH="$BATS_TEST_TMPDIR/tools" run /bin/bash "$AF" ./proj
-    [[ $status -eq 1 && $output == *"plutil is missing"* ]] || false
+    [[ $status -eq 1 && $output == *"jq is missing"* ]] || false
     [ ! -e "$mounts" ]
 }
 
@@ -338,4 +362,102 @@ export CODEX_HOME=$workspace/proj_data/.codex
     image=$(sed -n "s/^readonly base_image='\(.*\)'$/\1/p" "$AF")
     [ -n "$image" ]
     grep -qF "FROM $image AS cache" "$repo/kits/foundry-vscode/foundry-vscode.dockerfile"
+}
+
+@test "github-token stores the token in the Keychain for the origin repository" {
+    platform Darwin
+    origin https://github.com/acme/proj.git
+    store_token tok-mac
+    [ "$status" -eq 0 ]
+    [[ $output == *"github.com/acme/proj in the macOS Keychain"* ]] || false
+    [[ $output != *tok-mac* ]] || false
+    grep -q '^security add-generic-password -U -s af-github -a github.com/acme/proj ' "$AFT_STATE/calls"
+    [ ! -e "$mounts" ]
+}
+
+@test "af points the sandbox's GitHub secret at the Keychain on create and reuse" {
+    platform Darwin
+    origin git@github.com:acme/proj.git
+    store_token tok-mac
+    af --mode collaboration --with claude ./proj
+    [ "$status" -eq 0 ]
+    [[ $output == *"GitHub:     github.com/acme/proj, token from the macOS Keychain"* ]] || false
+    [[ $output != *tok-mac* ]] || false
+    [ "$(sandbox_token proj-collab)" = tok-mac ]
+    grep -q '^sbx secret set github --sandbox proj-collab --force --no-input --command /' "$AFT_STATE/calls"
+    af --mode collaboration ./proj
+    [ "$status" -eq 0 ]
+    [ "$(grep -c '^proj-collab github ' "$AFT_STATE/secrets")" -eq 2 ]
+}
+
+@test "a rotated token reaches the sandbox without rerunning af" {
+    platform Darwin
+    origin https://github.com/acme/proj
+    store_token tok-old
+    af --mode collaboration ./proj
+    store_token tok-new
+    [ "$(sandbox_token proj-collab)" = tok-new ]
+}
+
+@test "on Linux the token lives in the Secret Service" {
+    platform Linux
+    origin ssh://git@github.com/acme/proj.git
+    store_token tok-linux
+    [ "$status" -eq 0 ]
+    [[ $output == *"github.com/acme/proj in the Secret Service"* ]] || false
+    grep -q '^secret-tool store --label=af GitHub token for github.com/acme/proj service af-github repo github.com/acme/proj$' "$AFT_STATE/calls"
+    af --with claude ./proj
+    [ "$status" -eq 0 ]
+    [[ $output == *"token from the Secret Service"* ]] || false
+    [ "$(sandbox_token proj-delegate)" = tok-linux ]
+}
+
+@test "without a stored token af explains how to add one and sets no secret" {
+    platform Darwin
+    origin https://github.com/acme/proj.git
+    af --mode collaboration ./proj
+    [ "$status" -eq 0 ]
+    [[ $output == *"GitHub:     github.com/acme/proj, no token stored. Add one with: af github-token ./proj"* ]] || false
+    [ ! -e "$AFT_STATE/secrets" ]
+}
+
+@test "a project without a GitHub origin gets no GitHub secret" {
+    platform Darwin
+    af --mode collaboration ./proj
+    [ "$status" -eq 0 ]
+    [[ $output == *"GitHub:     none, no GitHub origin"* ]] || false
+    origin https://gitlab.com/acme/proj.git
+    af --mode collaboration ./proj
+    [[ $output == *"GitHub:     none, no GitHub origin"* ]] || false
+    [ ! -e "$AFT_STATE/secrets" ]
+    store_token tok
+    [[ $status -eq 1 && $output == *"has no GitHub origin"* ]] || false
+}
+
+@test "a host without a secret store keeps working and explains the token setup" {
+    platform Linux
+    PATH=$(printf '%s' "$PATH" | sed "s#$repo/test/stubs-secrets:##")
+    export PATH
+    command -v secret-tool >/dev/null && skip "secret-tool is installed on this host"
+    origin https://github.com/acme/proj.git
+    af --mode collaboration ./proj
+    [ "$status" -eq 0 ]
+    [[ $output == *"github.com/acme/proj, no secret store. Install secret-tool"* ]] || false
+    store_token tok
+    [[ $status -eq 1 && $output == *"Install secret-tool"* ]] || false
+}
+
+@test "a failed secret update names the retry" {
+    platform Darwin
+    origin https://github.com/acme/proj.git
+    store_token tok
+    AFT_FAIL_SECRET=1 af --mode collaboration ./proj
+    [[ $status -eq 1 && $output == *"Cannot set the GitHub token on proj-collab. Retry with: af --mode collaboration ./proj"* ]] || false
+}
+
+@test "github-token accepts only a project directory" {
+    af github-token --mode collaboration ./proj
+    [[ $status -eq 1 && $output == *"github-token accepts only a project directory"* ]] || false
+    af github-token --help
+    [[ $status -eq 0 && $output == *"af github-token <projectdir>"* ]] || false
 }

@@ -36,6 +36,8 @@ The restructured `af` on `fix/af-review` (`3c659f7`) was then exercised with rea
 - [x] Allowed endpoints work, denied destinations stay blocked, forwarded ports bind only to loopback and host SSH agent forwarding is disabled.
 - [x] Only project-scoped credentials are available. Master keys and deployment credentials stay outside the VM.
 
+- [ ] Store a GitHub token with `af github-token` on macOS. Confirm that the sandbox can push to the origin repository but not to another one, and that the token is absent from the VM.
+
 ## Daily workflow
 
 - [ ] Make a real change to AgentFoundry’s setup inside the sandbox.
@@ -54,6 +56,7 @@ The restructured `af` on `fix/af-review` (`3c659f7`) was then exercised with rea
 - [ ] Confirm the image supplies the pinned tools. Compare tool versions and workspace layout. Repeat the isolation and local workflow checks in the new sandbox.
 - [ ] With the Codex kit selected, run `codex app-server daemon start` in the fresh sandbox and verify it starts without a separate install.
 - [ ] Start each environment again with an uncommitted edit. Confirm each reuses its own sandbox and both mounts. Check that the Delegated workdir keeps its branch and edits after the host switches branches.
+- [ ] Run `af` on a Linux host with SBX, using the Secret Service for the GitHub token. Containers cover only the tests: bash 3.2 on Alpine and a real GNOME Keyring on Debian.
 - [ ] Complete the baseline without a gateway, telemetry backend, browser IDE, custom daemon or self-hosted runner.
 
 ## Recovery and cleanup

@@ -41,5 +41,10 @@ elif args[0] == "create":
     }
     with open(path(values("--name")[0]), "w") as f:
         json.dump(sandbox, f)
+elif args[:2] == ["secret", "set"]:
+    if os.environ.get("AFT_FAIL_SECRET"):
+        sys.exit("sbx stub: secret set failed")
+    with open(os.path.join(state, "secrets"), "a") as f:
+        f.write(values("--sandbox")[0] + " " + args[2] + " " + values("--command")[0] + "\n")
 else:
     sys.exit("sbx stub: unsupported command: " + args[0])

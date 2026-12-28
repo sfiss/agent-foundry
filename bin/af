@@ -1,5 +1,5 @@
 #!/bin/bash
-# Provision and reuse AgentFoundry sandboxes. Runs under macOS's bash 3.2.
+# Provision and reuse AgentFoundry sandboxes on macOS and Linux. Runs under macOS's bash 3.2.
 set -euo pipefail
 unset CDPATH # An exported CDPATH redirects `cd` and makes it print.
 
@@ -11,11 +11,15 @@ readonly agents=(claude codex)
 # Keep in sync with kits/foundry-vscode/foundry-vscode.dockerfile. The tests compare them.
 readonly base_image='docker.io/sbx/shell@sha256:897303c25b0eef2a4464a99efccb1d65bb3083d7180041c045aadeaa5022f0b2'
 
+# The secret store entry that holds a project's GitHub token, keyed by github.com/<owner>/<name>.
+readonly github_service=af-github
+
 # Mount roots inside the sandbox. Older sandboxes use the legacy root.
 readonly workspace=/home/agent/workspace
 readonly legacy_workspace=/workspace
 
 # Options, set by parse_args.
+store_token=false
 login_agent=''
 mode_name=''
 requested_tools=''
@@ -27,12 +31,17 @@ project_arg=''
 stage=''
 created_storage=false
 
+# Set by find_secret_store.
+secret_store=''
+secret_cli=''
+
 # --- Messages ---
 
 usage() {
     cat <<EOF
 Usage: af [--mode <mode>] [--with <tool>[,<tool>...]]... [--recreate] <projectdir>
        af login <agent> [--mode <mode>] <projectdir>
+       af github-token <projectdir>
 
   --mode <mode>  delegation (default): seed a managed workdir from the project's local Git commit.
                  collaboration: mount the given project directory.
@@ -46,6 +55,9 @@ Usage: af [--mode <mode>] [--with <tool>[,<tool>...]]... [--recreate] <projectdi
 
   login claude   Run Claude Code browser login over SSH.
   login codex    Run Codex browser login over a loopback SSH tunnel.
+
+  github-token   Store a GitHub token for the project's origin repository in the
+                 host's secret store. Each af run points the sandbox's GitHub secret at it.
 
 Run from the directory that should contain af-mounts/.
 EOF
@@ -141,6 +153,19 @@ set_project_arg() {
 }
 
 parse_args() {
+    if [[ ${1:-} == github-token ]]; then
+        store_token=true
+        shift
+        case "${1:-}" in
+            -h|--help) usage; exit 0 ;;
+            -*) fail "github-token accepts only a project directory." ;;
+        esac
+        [[ $# -le 1 ]] || fail "github-token accepts only a project directory."
+        set_project_arg "${1:-}"
+        mode_name=delegation
+        readonly store_token mode_name project_arg
+        return
+    fi
     if [[ ${1:-} == login ]]; then
         case "${2:-}" in
             -h|--help) usage; exit 0 ;;
@@ -191,12 +216,12 @@ parse_args() {
     mode_name=${mode_name:-delegation}
     [[ $mode_name != remote ]] || fail "Remote mode is not implemented yet."
     requested_tools=$(normalize_tools "$requested_tools")
-    readonly login_agent mode_name requested_tools with_given recreate project_arg
+    readonly store_token login_agent mode_name requested_tools with_given recreate project_arg
 }
 
 check_host() {
     command -v sbx >/dev/null || fail "Install SBX and add it to PATH."
-    command -v plutil >/dev/null || fail "plutil is missing from PATH. af requires macOS, which includes it."
+    command -v jq >/dev/null || fail "jq is missing from PATH. macOS 15 and later include it. On Linux, install the jq package."
 }
 
 # Print the directory of this script, following symlinks to it.
@@ -306,18 +331,10 @@ check_selection() {
 # Print one "<read_only>:<container_target>:<host_path>" line per mount.
 # Returns nonzero when the inspection has an unexpected format.
 read_mounts() {
-    local inspection=$1 count index=0 field value line
-    count=$(plutil -extract host_mounts raw -o - - <<< "$inspection") || return 1
-    [[ $count =~ ^[0-9]+$ ]] || return 1
-    while [[ $index -lt $count ]]; do
-        line=''
-        for field in read_only container_target host_path; do
-            value=$(plutil -extract "host_mounts.$index.$field" raw -o - - <<< "$inspection") || return 1
-            line="$line${line:+:}$value"
-        done
-        printf '%s\n' "$line"
-        index=$((index + 1))
-    done
+    jq -r '.host_mounts | if type == "array" then .[] else error("no mounts") end |
+        [.read_only, .container_target, .host_path] |
+        if any(. == null) then error("incomplete mount") else map(tostring) | join(":") end' \
+        <<< "$1" 2>/dev/null
 }
 
 # Check that a sandbox has this project's mounts, and no others, under a root.
@@ -411,6 +428,90 @@ prepare_host_files() {
     done
 }
 
+# --- GitHub token ---
+
+# Print the origin as github.com/<owner>/<name>. Returns nonzero without a GitHub origin.
+github_repo() {
+    local url path pattern='^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
+    url=$(git -C "$project_dir" remote get-url origin 2>/dev/null) || return 1
+    case "$url" in
+        https://github.com/*) path=${url#https://github.com/} ;;
+        git@github.com:*) path=${url#git@github.com:} ;;
+        ssh://git@github.com/*) path=${url#ssh://git@github.com/} ;;
+        *) return 1 ;;
+    esac
+    path=${path%/}
+    path=${path%.git}
+    [[ $path =~ $pattern ]] || return 1
+    printf 'github.com/%s' "$path"
+}
+
+# Set secret_store and secret_cli for this host. Returns nonzero without a supported store.
+find_secret_store() {
+    case "$(uname -s)" in
+        Darwin) secret_store='macOS Keychain'; secret_cli=$(command -v security) || return 1 ;;
+        Linux) secret_store='Secret Service'; secret_cli=$(command -v secret-tool) || return 1 ;;
+        *) return 1 ;;
+    esac
+}
+
+secret_store_hint() {
+    case "$(uname -s)" in
+        Darwin) printf 'security is missing from PATH. macOS includes it in /usr/bin.' ;;
+        Linux) printf 'Install secret-tool (libsecret-tools on Debian and Ubuntu) and run a Secret Service such as GNOME Keyring.' ;;
+        *) printf 'af stores GitHub tokens on macOS and Linux only.' ;;
+    esac
+}
+
+# Print the host command that prints a repository's token: token_command <repo>
+token_command() {
+    case "$secret_store" in
+        'macOS Keychain') printf '%q find-generic-password -s %q -a %q -w' "$secret_cli" "$github_service" "$1" ;;
+        'Secret Service') printf '%q lookup service %q repo %q' "$secret_cli" "$github_service" "$1" ;;
+    esac
+}
+
+# has_token <repo>
+has_token() {
+    case "$secret_store" in
+        'macOS Keychain') "$secret_cli" find-generic-password -s "$github_service" -a "$1" >/dev/null 2>&1 ;;
+        'Secret Service') "$secret_cli" lookup service "$github_service" repo "$1" >/dev/null 2>&1 ;;
+    esac
+}
+
+# Prompt for a repository's token and save it, replacing an older one.
+run_store_token() {
+    local repo label
+    repo=$(github_repo) || fail "$project_dir has no GitHub origin. Add one with: git remote add origin https://github.com/<owner>/<name>.git"
+    find_secret_store || fail "No secret store for the GitHub token. $(secret_store_hint)"
+    label="af GitHub token for $repo"
+    printf 'Paste a fine-grained token limited to %s.\n' "$repo" >&2
+    case "$secret_store" in
+        'macOS Keychain') "$secret_cli" add-generic-password -U -s "$github_service" -a "$repo" -l "$label" -w ;;
+        'Secret Service') "$secret_cli" store --label="$label" service "$github_service" repo "$repo" ;;
+    esac || fail "Cannot store the GitHub token in the $secret_store."
+    printf 'Stored the GitHub token for %s in the %s.\n' "$repo" "$secret_store"
+    printf 'af points the project sandbox at it on its next run. Running sandboxes pick up a replaced token within an hour.\n'
+}
+
+# Point the sandbox's GitHub secret at the project's token, so SBX reads it from
+# the host's secret store. Prints the summary line: apply_token <tools>
+apply_token() {
+    local repo
+    if ! repo=$(github_repo); then
+        printf 'none, no GitHub origin'
+    elif ! find_secret_store; then
+        printf '%s, no secret store. %s' "$repo" "$(secret_store_hint)"
+    elif ! has_token "$repo"; then
+        printf '%s, no token stored. Add one with: af github-token %q' "$repo" "$project_arg"
+    else
+        sbx secret set github --sandbox "$sandbox" --force --no-input \
+            --command "$(token_command "$repo")" >/dev/null ||
+            fail "Cannot set the GitHub token on $sandbox. Retry with: $(af_command "$1")"
+        printf '%s, token from the %s' "$repo" "$secret_store"
+    fi
+}
+
 # --- Sandbox ---
 
 check_kits() {
@@ -470,14 +571,15 @@ write_exports() {
         rm -f "$new"' || fail "Cannot write agent data exports in $sandbox."
 }
 
-# print_summary <root> <selection> <has_data_mount>
+# print_summary <root> <selection> <has_data_mount> <github>
 print_summary() {
-    local root=$1 selection=$2 has_data_mount=$3
+    local root=$1 selection=$2 has_data_mount=$3 github=$4
     printf '\nConnect:    env -u SSH_AUTH_SOCK ssh -a %s.sbx\n' "$sandbox"
     printf 'Workdir:    %s\n' "$root/${project}_workdir"
     printf 'Persistent: %s\n' "$root/${project}_persistentdir"
     if [[ $has_data_mount == true ]]; then printf 'Data:       %s\n' "$root/${project}_data"; fi
     printf 'With:       %s\n' "$selection"
+    printf 'GitHub:     %s\n' "$github"
 }
 
 # Replace this process with the agent's login in the sandbox.
@@ -502,9 +604,14 @@ run_login() {
 
 main() {
     local exists=false has_record=false has_data_mount=true
-    local tools='' root=$workspace inspection mounts
+    local tools='' root=$workspace inspection mounts github
 
     parse_args "$@"
+    if [[ $store_token == true ]]; then
+        resolve_paths
+        run_store_token
+        return
+    fi
     check_host
     resolve_paths
     acquire_lock
@@ -563,8 +670,10 @@ main() {
         write_exports "$tools" "$root/${project}_data"
     fi
 
+    # A failure in the substitution still exits af through set -e.
+    github=$(apply_token "$tools")
     if [[ $has_record == true ]]; then tools=${tools:-none}; else tools=unrecorded; fi
-    print_summary "$root" "$tools" "$has_data_mount"
+    print_summary "$root" "$tools" "$has_data_mount" "$github"
 
     if [[ -n $login_agent ]]; then
         release_lock

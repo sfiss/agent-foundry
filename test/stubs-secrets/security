@@ -1,0 +1,32 @@
+#!/usr/bin/env python3
+"""Stand-in for macOS security, covering generic passwords. Keeps them in $AFT_STATE."""
+import json
+import os
+import sys
+
+store = os.path.join(os.environ["AFT_STATE"], "keychain.json")
+args = sys.argv[1:]
+with open(os.path.join(os.environ["AFT_STATE"], "calls"), "a") as log:
+    log.write("security " + " ".join(args) + "\n")
+items = json.load(open(store)) if os.path.exists(store) else {}
+
+
+def value(flag):
+    return args[args.index(flag) + 1]
+
+
+key = value("-s") + "/" + value("-a")
+if args[0] == "add-generic-password":
+    if args[-1] != "-w":
+        sys.exit("security stub: pass -w last to prompt for the password")
+    if key in items and "-U" not in args:
+        sys.exit(45)
+    items[key] = sys.stdin.readline().rstrip("\n")
+    json.dump(items, open(store, "w"))
+elif args[0] == "find-generic-password":
+    if key not in items:
+        sys.exit(44)
+    if "-w" in args:
+        print(items[key])
+else:
+    sys.exit("security stub: unsupported command: " + args[0])

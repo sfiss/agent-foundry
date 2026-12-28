@@ -41,6 +41,7 @@ flowchart TB
 
 - SBX enforces outbound network rules on the host. The tested configuration denies unmatched destinations and allows common model, Git and package services. Inspect the active rules with `sbx policy ls <sandbox> --wide`. [SBX outbound access](https://docs.docker.com/sandboxes/network-access/)
 - Initial provider sign-in happens in the VM through `af login` and SSH. Logins are stored in the sandbox's host data directory, so treat it as holding credentials. The login helpers omit the host SSH agent and bind the Codex browser callback to loopback. Use project-scoped credentials when available.
+- GitHub access uses a repository-scoped token in the host's secret store. SBX reads it through a host command and injects it into GitHub requests, so it never enters the VM. See [Connect to GitHub](usage.md#connect-to-github).
 - Keep master keys, deployment credentials, backups and audit records outside the sandbox.
 - Mount only the working, persistent and data directories for the selected project. A writable mount gives sandbox processes read and write access to its contents, including ignored and untracked files. Keep unrelated files and host credentials outside these directories. Never mount the host Docker socket.
 - Run lifecycle commands and apply policy from trusted host configuration. Review changes from the mounted checkout before running them on the host.

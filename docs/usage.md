@@ -2,9 +2,11 @@
 
 ## Host setup
 
-The host runs Docker SBX, Git, and OpenSSH. The sandbox runs the agents. The tested host is Apple silicon macOS with SBX v0.57.0.
+The host runs Docker SBX, Git, OpenSSH and jq. The sandbox runs the agents. The tested host is Apple silicon macOS with SBX v0.57.0. `af` also runs on Linux, which is untested with real SBX.
 
-If Git or Homebrew is missing, install the Apple Command Line Tools with `xcode-select --install` and follow the [Homebrew installation guide](https://brew.sh/). Then install SBX and set up SSH:
+macOS 15 and later include jq. On Linux, install Git, OpenSSH and jq with the package manager and follow the SBX install guide below.
+
+On macOS, if Git or Homebrew is missing, install the Apple Command Line Tools with `xcode-select --install` and follow the [Homebrew installation guide](https://brew.sh/). Then install SBX and set up SSH:
 
 ```sh
 brew trust docker/tap
@@ -102,6 +104,29 @@ claude --version
 ```
 
 Run `codex` or `claude` to start a session. Use `codex resume --last` or `claude --continue` to continue a saved session.
+
+## Connect to GitHub
+
+SBX adds the project's GitHub token to the sandbox's GitHub requests, so the token never enters the VM. `af` keeps one token per repository in the host's secret store and points the project's sandboxes at it.
+
+1. Add the project's GitHub `origin`.
+2. Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new) for only that repository, with read and write access to contents and pull requests, and to workflows if agents change CI.
+3. From the launch directory, store it. `af` prompts for the token:
+   ```sh
+   af github-token ./agent-foundry
+   ```
+4. Run `af` for the project. The summary shows `GitHub: github.com/<owner>/<name>, token from the macOS Keychain`.
+
+| Host | Secret store | Entry |
+|---|---|---|
+| macOS | Keychain, through `security` | Service `af-github`, account `github.com/<owner>/<name>` |
+| Linux | A Secret Service such as GNOME Keyring, through `secret-tool` from `libsecret-tools` | Attributes `service=af-github`, `repo=github.com/<owner>/<name>` |
+
+Each `af` run sets the sandbox's `github` secret to a host command that reads the entry, with `sbx secret set github --sandbox <sandbox> --command …`. SBX runs the command when it needs the token and refreshes it hourly by default. To rotate the token, run `af github-token` again. Checkouts of the same repository share the entry. Projects without a GitHub `origin` get no GitHub secret.
+
+To remove a token, delete the entry with `security delete-generic-password -s af-github -a github.com/<owner>/<name>` or `secret-tool clear service af-github repo github.com/<owner>/<name>`, and remove the sandbox's secret with `sbx secret rm`.
+
+Avoid a global SBX `github` secret. Every sandbox receives it, including those of other projects.
 
 ## Resume and manage
 

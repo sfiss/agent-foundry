@@ -5,10 +5,10 @@
 | Command | Checks | Requires |
 |---|---|---|
 | `make lint` | ShellCheck over the shell scripts in `bin/`, `.githooks/` and `test/`, and Bats checks that cannot fail. | ShellCheck or Docker |
-| `make test` | The [`af` tests](../test/af.bats) under bash 3.2, the version macOS ships. | Docker |
+| `make test` | The [`af` tests](../test/af.bats) under bash 3.2, the version macOS ships, then on Debian with a real Secret Service, including [its own tests](../test/secret-service.bats). | Docker |
 | `make check` | Both. | Docker |
 
-The tests replace `sbx`, `ssh` and, off macOS, `plutil` with [stand-ins](../test/stubs/), so they need no sandbox. On macOS, `bats test` runs them with the system bash and `plutil`. Real SBX behavior stays in the [validation plan](validation-plan.md).
+The tests replace `sbx` and `ssh` with [stand-ins](../test/stubs/), so they need no sandbox. Tests of the GitHub token replace `uname`, `security` and `secret-tool` with [secret store stand-ins](../test/stubs-secrets/). On macOS, `bats test` runs them with the system bash and jq. Real SBX behavior stays in the [validation plan](validation-plan.md).
 
 Confirm that each new test fails without the change it covers. In Bats tests, end each `[[ ]]`, `(( ))` or `! command` check with `|| false`. Bash 3.2 ignores the first two when they fail before the last line of a test, and every bash version ignores the third. `make lint` rejects checks that omit it. [Bats gotchas](https://bats-core.readthedocs.io/en/stable/gotchas.html)
 
