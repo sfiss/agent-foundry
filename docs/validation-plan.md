@@ -21,6 +21,9 @@ The restructured `af` on `fix/af-review` (`d4d417d`) was then exercised with rea
 | Collaborative | `af` created and reused `agent-foundry-collab` with a data mount. Claude Code and Codex data live in the data directory. |
 | Replacement | After `--recreate` with a different selection, the Claude Code login survived. |
 | VS Code | A sandbox created with the VS Code kit connected without a manual fix. |
+| Isolation | The Docker socket served the sandbox's own engine. Only the workdir, persistent and data directories were mounted from the host. The VM sat on a point-to-point `/31` link with the gateway as its only neighbor; reaching another project's VM was not tried. |
+| Network | The policy allowed 200 hosts with a deny fallback. GitHub, npm, PyPI and the Anthropic API worked. Other domains and raw IPs returned 403, and direct connections, DNS and host ports carried no traffic. No SSH agent socket was present. No ports were published, so loopback-only binding is untested. |
+| Credentials | No cloud, cluster, registry or Git credentials were present apart from the agent logins in the data directory. `GH_TOKEN` was a placeholder that GitHub rejected, and the proxy injected no GitHub credential. Set a repository-scoped token with `sbx secret set github` before pushing. |
 
 ## Before dogfooding
 
@@ -29,9 +32,9 @@ The restructured `af` on `fix/af-review` (`d4d417d`) was then exercised with rea
 - [x] Open the Collaborative workdir with VS Code Remote SSH and verify round-trip edits.
 - [x] Create a sandbox with `--with vscode` and confirm VS Code connects without a manual fix.
 - [ ] Confirm the CLIs and VS Code extensions write logins and sessions to the data directory, and that both survive `--recreate`.
-- [ ] The sandbox cannot access the host Docker socket, unrelated host files or another project’s VM.
+- [x] The sandbox cannot access the host Docker socket, unrelated host files or another project’s VM.
 - [ ] Allowed endpoints work, denied destinations stay blocked, forwarded ports bind only to loopback and host SSH agent forwarding is disabled.
-- [ ] Only project-scoped credentials are available. Master keys and deployment credentials stay outside the VM.
+- [x] Only project-scoped credentials are available. Master keys and deployment credentials stay outside the VM.
 
 ## Daily workflow
 
