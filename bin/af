@@ -5,7 +5,7 @@ unset CDPATH # An exported CDPATH redirects `cd` and makes it print.
 
 # To add a tool, list it here and add kits/foundry-<tool>.
 # An agent also needs an entry in agent_env, run_login and usage.
-readonly all_tools=(claude codex vscode)
+readonly all_tools=(claude codex paseo vscode)
 readonly agents=(claude codex)
 
 # Keep in sync with kits/foundry-vscode/foundry-vscode.dockerfile. The tests compare them.
@@ -534,6 +534,9 @@ create_sandbox() {
     for tool in ${tools//,/ }; do
         kit_options+=(--kit "$kits_dir/foundry-$tool")
     done
+    if has_tool "$tools" paseo; then
+        kit_options+=(--kit-arg "foundry-paseo.project=$project" --kit-arg "foundry-paseo.sandbox=$sandbox")
+    fi
     # Record first, so an interrupted or failed creation keeps the selection.
     record_selection "$tools"
     env -u SSH_AUTH_SOCK sbx create --name "$sandbox" --skills off --static-mcp none \
@@ -553,6 +556,8 @@ write_exports() {
             exports="${exports}export $(agent_env "$agent")=$data_target/.$agent"$'\n'
         fi
     done
+    # The kit's daemon uses the same home, so the CLI in SSH sessions finds it.
+    if has_tool "$tools" paseo; then exports="${exports}export PASEO_HOME=$data_target/.paseo"$'\n'; fi
     # shellcheck disable=SC2016 # The script expands its variables in the sandbox.
     printf '%s' "$exports" | env -u SSH_AUTH_SOCK ssh -a "$sandbox.sbx" '
         set -eu
@@ -579,6 +584,7 @@ print_summary() {
     printf 'Persistent: %s\n' "$root/${project}_persistentdir"
     if [[ $has_data_mount == true ]]; then printf 'Data:       %s\n' "$root/${project}_data"; fi
     printf 'With:       %s\n' "$selection"
+    if has_tool "$selection" paseo; then printf 'Paseo:      paseo host add ssh://%s.sbx\n' "$sandbox"; fi
     printf 'GitHub:     %s\n' "$github"
 }
 

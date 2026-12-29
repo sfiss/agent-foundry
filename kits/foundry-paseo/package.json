@@ -1,0 +1,8 @@
+{
+  "name": "foundry-paseo",
+  "private": true,
+  "description": "Pinned Paseo CLI for the foundry-paseo kit",
+  "dependencies": {
+    "@getpaseo/cli": "0.23.0"
+  }
+}

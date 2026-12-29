@@ -4,7 +4,7 @@ set -eu
 cd "$(git rev-parse --show-toplevel)"
 image=koalaman/shellcheck@sha256:c9a9cafadb136460fb5a362f6d111427486be1762adb3493d80a56a53c1cc00f
 
-files=$(git ls-files --cached --others --exclude-standard -- bin .githooks test |
+files=$(git ls-files --cached --others --exclude-standard -- bin .githooks kits test |
     while IFS= read -r file; do
         [ -f "$file" ] || continue
         case $(head -n 1 "$file") in

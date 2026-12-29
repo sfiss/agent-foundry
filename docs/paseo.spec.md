@@ -215,16 +215,17 @@ kits/foundry-paseo/
 ```
 
 - **Install:**
-  - Node at least 22.16 and Paseo, under root-owned `/opt/paseo`.
-  - Node's libraries are bundled the way the community kit does it, because the base image has no Node.
-  - Root ownership means a client's "update daemon" action cannot change the pinned version.
+  - Node 24 (Paseo needs at least 22.16) and Paseo, under root-owned `/opt/paseo`. Root ownership means a client's "update daemon" action cannot change the pinned version.
+  - Only the `node` binary is copied: the base image has no Node, but it has the libraries Node links against, because both images are Debian 13.
+  - `npm ci --ignore-scripts`. Three packages have install scripts: `node-pty` and `msgpackr-extract` ship prebuilt binaries, and `esbuild`'s script only checks its binary.
+  - The Agent SDK's bundled `claude` binary (335 MB) is removed. Paseo runs `claude` from `PATH`, which is the `foundry-claude` release.
 - **Arguments:** `project` and `sandbox`, passed by `af`, like `foundry-mounts`.
 - **Capabilities:** `long-running@1`, and `lifecycle@1` with one startup hook, `background: true`.
 - **Boot hook:**
   1. Export `PASEO_HOME`, `CLAUDE_CONFIG_DIR` and `CODEX_HOME` from the `project` argument. Taking them from the argument avoids a race: on first boot the hook runs before `af` writes `/etc/sandbox-persistent.sh`, and `paseo daemon restart` keeps the old environment.
   2. Set `worktrees.root` to `<project>_persistentdir/worktrees/<sandbox>` with `paseo daemon config set`.
-  3. `exec paseo daemon run` with `PASEO_LISTEN=127.0.0.1:6767`.
-- **Hook environment:** a hook sees only the variables it declares. Declare the SBX proxy and certificate variables (`HTTP(S)_PROXY`, `NO_PROXY` and lowercase forms, `SSL_CERT_FILE`, `SSL_CERT_DIR`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `NODE_EXTRA_CA_CERTS`), which agents need behind the SBX proxy.
+  3. `exec paseo daemon run` with `PASEO_LISTEN=127.0.0.1:6767` and `PASEO_DICTATION_ENABLED=false`. Dictation is on by default and downloads a speech model of about 600 MB at every start.
+- **Hook environment:** a hook sees only the variables it declares. Declare the SBX proxy and certificate variables (`HTTP(S)_PROXY`, `NO_PROXY` and lowercase forms, `SSL_CERT_FILE`, `SSL_CERT_DIR`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `NODE_EXTRA_CA_CERTS`), which agents need behind the SBX proxy, and `DISABLE_AUTOUPDATER` from `foundry-claude`.
 
 ### Control daemon
 
@@ -242,9 +243,10 @@ kits/foundry-paseo/
 | `daemon.listen` | `127.0.0.1:6767` | `127.0.0.1:6767` (default) | Loopback only. The sandbox daemon is reached over SSH. |
 | `daemon.relay.enabled` | `false` (default) | `false` for the PoC | No outbound relay; the phone needs the relay or Tailscale later |
 | `features.webUi.enabled` | `false` (default) | `true` with the npm runtime | Clients reach sandboxes through the control daemon |
-| `worktrees.root` | `<project>_persistentdir/worktrees/<sandbox>` | Unused | Our worktree convention |
+| `worktrees.root` | `<project>_persistentdir/worktrees/<sandbox>` | Unused | Our worktree convention. Paseo adds a project ID level: `<root>/<id>/<branch>`. |
 | `agents.providers.<id>.enabled` | Defaults | `false` for every provider | No agents on the host machine |
 | `pluginsEnabled` | `false` | `true`, with the `af` plugin required | The refusal hook and provisioning |
+| `features.dictation.enabled` | `false` (`PASEO_DICTATION_ENABLED`) | Default | No model download in each sandbox |
 | Built-in tools | On (default) | Unused | Delegation within the sandbox |
 | `agents.resumeOnStartup` | Decide in the PoC | Unused | Resume interrupted turns after a daemon restart |
 | Connected hosts | None | One per sandbox | One-way, one-hop links |
@@ -252,7 +254,7 @@ kits/foundry-paseo/
 ### Changes to `af`
 
 - Add `--with paseo` to select `foundry-paseo`, passing `project` and `sandbox` as kit arguments.
-- Create `<data>/.paseo` and `<persistent>/worktrees/<sandbox>` before creating the sandbox.
+- Export `PASEO_HOME=<data>/.paseo` in `/etc/sandbox-persistent.sh`, so the CLI in SSH sessions reaches the daemon. Paseo creates its home and the worktree root itself.
 - Add a `Paseo:` line to the summary with the registration command: `paseo host add ssh://<sandbox>.sbx`.
 - Give the plugin output it can parse for milestone 3, at least the sandbox name and SSH host of the sandbox just created.
 - Keep the `/etc/sandbox-persistent.sh` block for shells and SSH sessions. The kit's hook does not depend on it.
@@ -263,9 +265,9 @@ kits/foundry-paseo/
 
 **Milestone 1: sandbox daemon**
 
-- [ ] **Kit.** Build `foundry-paseo` with a pinned Node digest and a committed lockfile for `@getpaseo/cli` 0.23.0. Record which install scripts run (native modules such as `node-pty`).
+- [x] **Kit.** Build `foundry-paseo` with a pinned Node digest and a committed lockfile for `@getpaseo/cli` 0.23.0. Record which install scripts run (native modules such as `node-pty`).
 - [ ] **Boot.** Create a throwaway sandbox with the kit. Confirm the daemon runs after creation, after `sbx stop` and SSH start, and after `--recreate`, listening on loopback only. Check with `ssh <sandbox>.sbx paseo daemon status`.
-- [ ] **`af`.** Add `--with paseo`, the kit arguments, the directories and the summary line. Add Bats tests for the `sbx` flags, the directories and the summary.
+- [x] **`af`.** Add `--with paseo`, the kit arguments, the `PASEO_HOME` export and the summary line, with a Bats test. Parsable output waits for milestone 3.
 - [ ] **Logins.** Sign in to Codex with `af login codex`; Claude Code is already signed in.
 
 **Milestone 2: control daemon**
@@ -352,7 +354,7 @@ kits/foundry-paseo/
 | Does a connected host reconnect by itself after the sandbox restarts or is recreated? | Persistence step |
 | Does SBX rerun a `lifecycle` startup hook on every boot, restart a background hook that exits, and stop it cleanly on `sbx stop`? What does `long-running@1` change? | Kit spec and the boot step |
 | Can a hook read `SANDBOX_NAME`, or must `af` pass the sandbox name as an argument? | Boot step |
-| Does Paseo make network requests of its own: update checks, voice model downloads, model catalogs? | Policy log during the PoC |
+| Does Paseo make network requests of its own: update checks, voice model downloads, model catalogs? Dictation's model download is switched off in the kit; Paseo's Claude Code update check can query `downloads.claude.ai`. | Policy log during the PoC |
 | Does metadata generation (titles, branch names) start extra model calls, and should it be limited? | Settings review |
 | ~~Does the Paseo app show a connected host's workspaces and agent sessions?~~ | Confirmed from source ([routing](#target-architecture)); checked at runtime in milestone 2 |
 | How should a Paseo version bump be promoted, given that the kit and the control daemon must match? | After the PoC |

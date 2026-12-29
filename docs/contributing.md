@@ -18,7 +18,7 @@ Fix a failing run on `main` before pushing other work.
 
 | Command | Checks | Requires |
 |---|---|---|
-| `make lint` | ShellCheck over the shell scripts in `bin/`, `.githooks/` and `test/`, Bats checks that cannot fail, and [relative links and anchors](../test/doc-links) in tracked Markdown. | ShellCheck or Docker, and Python 3 |
+| `make lint` | ShellCheck over the shell scripts in `bin/`, `.githooks/`, `kits/` and `test/`, Bats checks that cannot fail, and [relative links and anchors](../test/doc-links) in tracked Markdown. | ShellCheck or Docker, and Python 3 |
 | `make test` | The [`af` tests](../test/af.bats) and [link check tests](../test/doc-links.bats) under bash 3.2, the version macOS ships, then on Debian with a real Secret Service, including [its own tests](../test/secret-service.bats). | Docker |
 | `make check` | Both. | Docker |
 
@@ -26,7 +26,7 @@ The tests replace `sbx` and `ssh` with [stand-ins](../test/stubs/), so they need
 
 Confirm that each new test fails without the change it covers. In Bats tests, end each `[[ ]]`, `(( ))` or `! command` check with `|| false`. Bash 3.2 ignores the first two when they fail before the last line of a test, and every bash version ignores the third. `make lint` rejects checks that omit it. [Bats gotchas](https://bats-core.readthedocs.io/en/stable/gotchas.html)
 
-The versioned pre-commit hook runs `test/lint` when a commit changes a file under `bin/`, `.githooks/` or `test/`, and `test/doc-links` when it changes a Markdown file or deletes or renames any file. Enable it with the commit-message hook below.
+The versioned pre-commit hook runs `test/lint` when a commit changes a file under `bin/`, `.githooks/`, `kits/` or `test/`, and `test/doc-links` when it changes a Markdown file or deletes or renames any file. Enable it with the commit-message hook below.
 
 ## Real-system checks
 

@@ -131,6 +131,22 @@ export CODEX_HOME=$workspace/proj_data/.codex
 # <<< agent-foundry <<<" ]
 }
 
+@test "paseo starts its daemon for this project and points SSH sessions at it" {
+    af --mode collaboration --with paseo,claude ./proj
+    [ "$status" -eq 0 ]
+    [[ $output == *"With:       claude,paseo"* ]] || false
+    [[ $output == *"Paseo:      paseo host add ssh://proj-collab.sbx"* ]] || false
+    [ "$(sandbox_field proj-collab kits)" = "['foundry-mounts', 'foundry-claude', 'foundry-paseo']" ]
+    run sandbox_field proj-collab kit_args
+    [[ $output == *"'foundry-paseo.project=proj'"* ]] || false
+    [[ $output == *"'foundry-paseo.sandbox=proj-collab'"* ]] || false
+    run exports
+    [ "$output" = "# >>> agent-foundry >>>
+export CLAUDE_CONFIG_DIR=$workspace/proj_data/.claude
+export PASEO_HOME=$workspace/proj_data/.paseo
+# <<< agent-foundry <<<" ]
+}
+
 @test "delegation is the default and seeds a managed workdir" {
     af --with claude ./proj
     [ "$status" -eq 0 ]

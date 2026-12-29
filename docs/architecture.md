@@ -48,7 +48,7 @@ flowchart TB
 
 ## Environment management
 
-`af` uses the SBX `shell` workload. It is opinionated: it adds `foundry-mounts` and only the bundled kits selected with `--with` (`claude`, `codex`, `vscode`), and records the mode and selection on the host. It does not pass arbitrary SBX kits through. The three explicit mounts sit under the shell's starting directory, `~/workspace`. The SBX primary-workspace field is unset.
+`af` uses the SBX `shell` workload. It is opinionated: it adds `foundry-mounts` and only the bundled kits selected with `--with` (`claude`, `codex`, `paseo`, `vscode`), and records the mode and selection on the host. It does not pass arbitrary SBX kits through. The three explicit mounts sit under the shell's starting directory, `~/workspace`. The SBX primary-workspace field is unset.
 
 `af` requires a project directory argument. Relative project paths and `./af-mounts/` resolve from the directory where `af` is launched. In the table, `<project>` is the name derived from the project directory's basename. See the [usage guide](usage.md) for examples.
 

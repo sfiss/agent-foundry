@@ -67,6 +67,7 @@ AgentFoundry is opinionated: `af` installs only its bundled kits. Select them wi
 |---|---|---|
 | `claude` | [foundry-claude](../kits/foundry-claude/foundry-claude.yaml) | The native Claude Code CLI. |
 | `codex` | [foundry-codex](../kits/foundry-codex/foundry-codex.yaml) | The complete Codex package. |
+| `paseo` | [foundry-paseo](../kits/foundry-paseo/foundry-paseo.yaml) | The pinned Paseo CLI and a daemon on `127.0.0.1:6767`, started at boot, with its state in the data directory. See the [Paseo spec](paseo.spec.md). |
 | `vscode` | [foundry-vscode](../kits/foundry-vscode/foundry-vscode.dockerfile) | The linker cache that VS Code Server's prerequisite check requires; the base image omits it. |
 
 To create a sandbox with both agents and VS Code support, run this from the parent directory of the AgentFoundry checkout:
@@ -77,7 +78,7 @@ af --mode collaboration --with claude,codex,vscode ./agent-foundry
 
 `af` records the selection in `af-mounts/.<sandbox>.config`. Later runs reuse it, so `--with` can be omitted. SBX fixes the kits at creation, so a different selection requires `--recreate`.
 
-For each selected agent, `af` creates `.claude` or `.codex` in the data directory and points the agent at it with `CLAUDE_CONFIG_DIR` or `CODEX_HOME` in `/etc/sandbox-persistent.sh`. Shells, SSH sessions and VS Code extensions pick up the setting. Use an agent's VS Code extension only when that agent is selected, so its data also lands in the data directory.
+For each selected agent, `af` creates `.claude` or `.codex` in the data directory and points the agent at it with `CLAUDE_CONFIG_DIR` or `CODEX_HOME` in `/etc/sandbox-persistent.sh`. With `paseo`, it also exports `PASEO_HOME`, so the `paseo` CLI reaches the kit's daemon. Shells, SSH sessions and VS Code extensions pick up the setting. Use an agent's VS Code extension only when that agent is selected, so its data also lands in the data directory.
 
 ## Sign in to the agents
 
