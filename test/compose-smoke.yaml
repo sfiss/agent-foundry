@@ -1,0 +1,9 @@
+# A minimal service on the sandbox's private Docker engine, started by test/host-smoke.
+# Bind all VM interfaces: SBX forwards published ports to the VM's eth0, and the host side
+# binds to loopback only.
+name: af-smoke
+services:
+  web:
+    image: docker.io/library/busybox@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+    command: ["sh", "-c", "mkdir -p /www && echo af compose smoke > /www/index.html && exec httpd -f -p 8080 -h /www"]
+    ports: ["8080:8080"]

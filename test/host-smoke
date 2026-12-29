@@ -1,6 +1,7 @@
 #!/bin/bash
 # Exercise af against real SBX on the host with a throwaway project: create, reuse, recreate
-# with agent data kept, the VS Code kit and loopback-only port publishing. Removes what it creates.
+# with agent data kept, the VS Code kit, tmux across SSH connections, and a Compose service behind
+# a loopback-only published port. Removes what it creates.
 set -euo pipefail
 
 repo=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
@@ -68,17 +69,34 @@ run_af 'With:       claude,vscode' --mode collaboration --recreate --with claude
 step "Check the VS Code kit's prerequisite"
 in_sandbox 'test -s /etc/ld.so.cache' || die "/etc/ld.so.cache is missing, so VS Code Server would fail its check."
 
-step "Publish a port and check that it binds to loopback only"
-in_sandbox 'nohup python3 -m http.server 8080 --bind 0.0.0.0 --directory /tmp >/dev/null 2>&1 </dev/null &'
+step "Keep a tmux session across SSH connections"
+in_sandbox 'tmux new-session -d -s af-smoke'
+# shellcheck disable=SC2016 # Expanded in the sandbox.
+in_sandbox 'tmux send-keys -t af-smoke "echo \$CLAUDE_CONFIG_DIR > /tmp/af-smoke-tmux" Enter'
+for _ in 1 2 3 4 5; do
+    seen=$(in_sandbox 'cat /tmp/af-smoke-tmux 2>/dev/null') && [[ -n $seen ]] && break
+    sleep 1
+done
+[[ ${seen:-} == "/home/agent/workspace/${name}_data/.claude" ]] ||
+    die "The tmux session did not survive SSH, or its shell lacks CLAUDE_CONFIG_DIR: '${seen:-}'"
+
+step "Run a Compose service on the sandbox's Docker engine"
+in_sandbox 'docker compose -f - up -d --wait' < "$repo/test/compose-smoke.yaml" >/dev/null 2>&1 ||
+    die "The Compose service did not start."
+
+step "Publish its port and check that it binds to loopback only"
 sbx port publish "$sandbox" "$host_port:8080" >/dev/null
 bound=$(listeners "$host_port") || die "Nothing listens on host port $host_port."
 [[ $bound == *"127.0.0.1:$host_port"* && $bound != *"*:$host_port"* && $bound != *"0.0.0.0:$host_port"* ]] ||
     die "Host port $host_port is not bound to loopback only:"$'\n'"$bound"
 for _ in 1 2 3 4 5; do
-    if curl -fsS --max-time 3 -o /dev/null "http://127.0.0.1:$host_port/"; then reached=true; break; fi
+    if [[ $(curl -fsS --max-time 3 "http://127.0.0.1:$host_port/" 2>/dev/null) == 'af compose smoke' ]]; then
+        reached=true
+        break
+    fi
     sleep 1
 done
-[[ ${reached:-false} == true ]] || die "The published port did not reach the sandbox."
+[[ ${reached:-false} == true ]] || die "The published port did not reach the Compose service."
 sbx port unpublish "$sandbox" "$host_port:8080" >/dev/null
 
 printf '\nAll host checks passed. Removing %s.\n' "$sandbox"

@@ -35,7 +35,7 @@ These scripts cover what the stand-ins cannot. Neither runs in CI, which has no 
 | Script | Run | Checks |
 |---|---|---|
 | [`test/sandbox-checks`](../test/sandbox-checks) | Inside a sandbox, from the project workdir | The sandbox's own Docker engine, only the project mounts, no SSH agent or host credentials, allowed and denied endpoints, no proxy bypass, and the GitHub token's push access. Set `AF_CHECK_DENIED_REPO=<owner>/<name>` to check a repository the token must not push to. |
-| [`test/host-smoke`](../test/host-smoke) | On the host with SBX | Creates a throwaway `af-smoke-<pid>-collab` sandbox, reuses it, recreates it with agent data kept, checks the VS Code kit's prerequisite and loopback-only port publishing, then removes it. |
+| [`test/host-smoke`](../test/host-smoke) | On the host with SBX | Creates a throwaway `af-smoke-<pid>-collab` sandbox, reuses it, recreates it with agent data kept, checks the VS Code kit's prerequisite, a tmux session across SSH connections, and a Compose service behind a loopback-only published port, then removes it. |
 
 Run both after changing `af`, a kit, the base image, SBX or the network policy. The denied-endpoint check requests `example.com`; without a rule for it, SBX blocks it and leaves a pending approval on the host. Dismiss it with `sbx policy approval respond <id> --option dismiss`. Browser sign-in and the VS Code window stay manual.
 
