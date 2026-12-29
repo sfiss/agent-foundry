@@ -6,8 +6,9 @@ setup() {
     repo=$(cd "$BATS_TEST_DIRNAME/.." && pwd -P)
     AF="$repo/bin/af"
     export AFT_STATE="$BATS_TEST_TMPDIR/state"
-    launch="$BATS_TEST_TMPDIR/launch"
-    mkdir -p "$AFT_STATE" "$launch/proj"
+    mkdir -p "$AFT_STATE" "$BATS_TEST_TMPDIR/launch/proj"
+    # af resolves symlinks, as in macOS's /var -> /private/var.
+    launch=$(cd "$BATS_TEST_TMPDIR/launch" && pwd -P)
     export PATH="$repo/test/stubs:$PATH"
     git -C "$launch/proj" init -q
     git -C "$launch/proj" -c user.email=test@example.com -c user.name=test \
