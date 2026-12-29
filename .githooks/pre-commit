@@ -4,7 +4,8 @@ set -eu
 if [ -n "$(git diff --cached --name-only --diff-filter=ACMR -- bin .githooks test)" ]; then
     test/lint
 fi
-# A deleted or renamed document can break links elsewhere.
-if [ -n "$(git diff --cached --name-only --diff-filter=ACMRD -- '*.md')" ]; then
+# Deleting or renaming any file can break a link to it.
+if [ -n "$(git diff --cached --name-only --diff-filter=ACMR -- '*.md')" ] ||
+    [ -n "$(git diff --cached --name-only --diff-filter=DR)" ]; then
     test/doc-links
 fi
