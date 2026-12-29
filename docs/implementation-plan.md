@@ -38,7 +38,7 @@ Automate the steps repeated during dogfooding. Keep the native commands in the s
 - [x] Prepare host directories before creating the sandbox. Seed the Delegated workdir on first start, check both kit mount targets on reuse and print the SSH address and workdir.
 - [x] Select bundled kits with `--mode` and `--with claude,codex,vscode` instead of passing SBX kit references through. Record the selection on the host.
 - [x] Keep each sandbox's agent logins and sessions in a host data mount, pointed at with `CLAUDE_CONFIG_DIR` and `CODEX_HOME`.
-- [ ] Move the first workspace's VM-local agent data into its data directory and recreate it with the data mount.
+- [x] Move the first workspace's VM-local agent data into its data directory and recreate it with the data mount.
 - [ ] Implement `--mode remote`.
 - [x] Add `--recreate` and the `af login claude|codex` helpers. Document the [use cases and CLI](usage.md#use-cases).
 - [ ] Reuse the same host provisioning when adding a control interface.
