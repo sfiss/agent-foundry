@@ -150,32 +150,22 @@ If a setup was interrupted and reports a stale lock, check that no `af` process 
 
 ## Agent workflow
 
-How agents and orchestrators run parallel work inside one AgentFoundry sandbox. Sessions in one sandbox must trust each other; see [workspace and collaboration](architecture.md#workspace-and-collaboration). Give each task its own worktree and each session its own tmux session.
-
-### Keep sessions running with tmux
-
-Interactive agent CLIs started in tmux keep running when SSH, VS Code or the SBX terminal disconnects. Open the session first, then start the agent in its shell, which sets `CLAUDE_CONFIG_DIR` and `CODEX_HOME`:
-
-```sh
-tmux new -s claude -c ~/workspace/project-a_workdir
-claude
-```
-
-Detach with `Ctrl-b d`. From any later connection, list sessions with `tmux ls` and reattach with `tmux attach -t claude`. Avoid `tmux new -d 'claude'`: a command passed to tmux skips the login shell and can miss the data directory settings. Stopping or recreating the sandbox ends tmux sessions; continue the conversation with `claude --continue` or `codex resume --last`.
+How agents and orchestrators run parallel work inside one AgentFoundry sandbox. Sessions in one sandbox must trust each other; see [workspace and collaboration](architecture.md#workspace-and-collaboration). Give each task its own worktree.
 
 ### One worktree per task
 
-Create task worktrees under `.worktrees/` in the workdir. They sit on the host mount, so they survive `--recreate`. Ignore the folder in the project's `.gitignore` or `.git/info/exclude`.
+Create task worktrees in the persistent directory, in a folder per sandbox. They stay out of the project checkout, survive `--recreate` and keep each mode's worktrees apart: a worktree belongs to the repository of the sandbox that created it.
 
 ```sh
+wt=~/workspace/project-a_persistentdir/worktrees/$SANDBOX_NAME
 cd ~/workspace/project-a_workdir
-git worktree add .worktrees/<task> -b <branch>                # implement
-git worktree add --detach .worktrees/review-<task> <branch>   # review the same commit
+git worktree add "$wt/<task>" -b <branch>                # implement
+git worktree add --detach "$wt/review-<task>" <branch>   # review the same commit
 ```
 
 Run one session per worktree. After the review, merge locally, then remove both worktrees with `git worktree remove` and the branch with `git branch -d`.
 
-In Collaborative mode, Git records the worktrees in the host checkout's `.git` under sandbox paths. On the host, `git worktree list` marks them prunable and Git commands inside `.worktrees/` fail. Manage worktrees in the sandbox, and do not run `git worktree prune` on the host while they are in use.
+In Collaborative mode, Git records the worktrees in the host checkout's `.git` under sandbox paths. On the host, `git worktree list` marks them prunable and Git commands inside them fail. Manage worktrees in the sandbox, and do not run `git worktree prune` on the host while they are in use.
 
 ### Hand off through the persistent directory
 
