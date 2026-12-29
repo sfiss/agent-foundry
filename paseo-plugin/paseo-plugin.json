@@ -1,0 +1,6 @@
+{
+  "id": "af",
+  "name": "AgentFoundry",
+  "description": "Refuses every agent launch on this daemon: agents run only in sandboxes.",
+  "requirements": { "paseo": "0.23.0" }
+}

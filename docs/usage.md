@@ -24,6 +24,18 @@ Optional, for `--with paseo`. Install [Paseo Desktop](https://paseo.sh/) and its
 
 When `paseo` is on PATH, `af` registers each sandbox created with `--with paseo` as a connected host of the local daemon, once. Otherwise, and when the daemon is not running, it prints the `paseo host add` command.
 
+Agents start only in sandboxes, so the local daemon must refuse every launch. With Paseo Desktop open, run this once from the root of the AgentFoundry checkout:
+
+```sh
+paseo daemon config set agents.providers \
+  "$(paseo provider ls --json | jq -c 'map({key: .provider, value: {enabled: false}}) | from_entries')"
+paseo daemon config set pluginsEnabled true
+paseo plugin install "$(pwd -P)/paseo-plugin"
+paseo plugin require af
+```
+
+The first command switches off every provider and replaces any other provider settings. The [`af` plugin](../paseo-plugin/index.server.ts) refuses every launch, including providers a Paseo update adds. As a required plugin, the daemon does not start without it. It runs from the checkout and accepts only the Paseo version the kit pins, so update Paseo and the kit together. Check the result with `paseo provider ls` and `paseo plugin ls`.
+
 ### Add `af` to PATH
 
 From the root of a trusted AgentFoundry checkout, add its `bin` directory to the current shell:

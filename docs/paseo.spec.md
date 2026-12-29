@@ -229,10 +229,13 @@ kits/foundry-paseo/
 
 ### Control daemon
 
-- **Runtime:** an [open decision](#7-open-questions): Paseo Desktop's bundled daemon, or the npm CLI run as a background service under the host machine user. Either way its Paseo version must match the kit's.
+- **Runtime:** Paseo Desktop's bundled daemon, with home `~/.paseo`, and its `paseo` CLI installed from **Settings → Integrations** as `~/.local/bin/paseo`. Its Paseo version must match the kit's.
 - **Launch refusal, two layers:**
   1. `agents.providers.<id>.enabled: false` for every provider (`packages/protocol/src/provider-config.ts`). The client then offers no provider on the control daemon.
   2. A required plugin with an `agent.open.before` hook that refuses every launch. This catches a provider that a Paseo update adds, which is enabled by default.
+  - Both layers refuse on their own, checked against a 0.23.0 daemon: `Provider 'claude' is disabled`, and `Plugin af agent.open.before failed` for a new agent and for reopening an existing one. Paseo still creates the workspace before refusing.
+  - 0.23.0 takes dynamic keys only as a whole object (`paseo daemon config set agents.providers '<json>'`) and has no `plugin install --require`; `paseo plugin require af` follows the install.
+  - The plugin's `requirements.paseo` is exactly the kit's version. After a Paseo update the required plugin no longer loads and the daemon refuses to start, which enforces matching versions.
 - **Connected hosts:** one per sandbox, `ssh://<sandbox>.sbx`, which relies on `sbx setup ssh` on the host machine.
 - **Plugin:** our `af` plugin carries the refusal hook from milestone 2 and the provisioning RPC from milestone 3, versioned in this repository.
 
@@ -272,8 +275,8 @@ kits/foundry-paseo/
 
 **Milestone 2: control daemon**
 
-- [ ] **Runtime.** Decide the control daemon runtime, then install the same Paseo version as the kit on the host machine.
-- [ ] **Routing.** Register the throwaway sandbox: rerun `af` with the `paseo` CLI installed, or run `paseo host add ssh://<sandbox>.sbx --label <sandbox>`. Confirm the client shows it as a routed host with its workspaces and sessions. This is the first check: if it fails, stop and rethink the client.
+- [x] **Runtime.** Decide the control daemon runtime, then install the same Paseo version as the kit on the host machine.
+- [x] **Routing.** Register the throwaway sandbox: rerun `af` with the `paseo` CLI installed, or run `paseo host add ssh://<sandbox>.sbx --label <sandbox>`. Confirm the client shows it as a routed host with its workspaces and sessions. This is the first check: if it fails, stop and rethink the client.
 - [ ] **Refusal.** Switch off every provider. Add the `af` plugin with only the refusal hook, marked required. Confirm no agent starts on the control daemon, and that agents still start on the routed host.
 - [ ] **Sessions.** From the client, add the workdir as a project on the routed host. Start a Claude Code session and a Codex session. Create a worktree workspace and run a session there.
 - [ ] **Persistence.** Close and reopen the client. Restart the sandbox daemon, then the control daemon. Recreate the sandbox. Check sessions and worktrees each time.
@@ -340,7 +343,7 @@ kits/foundry-paseo/
 | Control daemon refuses launches through switched-off providers plus a required hook | Decided | Providers hide the option; the hook catches providers added by updates |
 | Control daemon reaches sandboxes over SSH; no relay | Decided for the PoC | Uses SBX's SSH access; no open ports |
 | No connected hosts between sandboxes | Decided | Cross-project communication is in the [backlog](backlog.md#cross-project-delegation) |
-| Control daemon runtime: Desktop or npm CLI | Open | See [open questions](#7-open-questions) |
+| Control daemon runtime: Paseo Desktop | Decided | Graphical client and daemon in one; its auto-update is held in check by the plugin's exact version requirement |
 | Long-term graphical client | Open | Likely isolated from the host machine |
 | `agents.resumeOnStartup` | Open | Auto-resume versus waiting for a person |
 
@@ -348,7 +351,7 @@ kits/foundry-paseo/
 
 | Question | How to answer |
 |---|---|
-| How does the control daemon run? **Desktop's bundled daemon:** graphical, browser tabs, but it updates itself and the kit must follow. **npm CLI as a background service:** needs Node on the host machine, pinnable to the kit's version, web UI at `http://127.0.0.1:6767`. | Decide at the start of milestone 2 |
+| ~~How does the control daemon run?~~ Paseo Desktop's bundled daemon. | Decided in milestone 2 |
 | If Desktop: does its bundled daemon read the same `config.json`, honour switched-off providers and load required plugins? Can its auto-update be held back? | Milestone 2, if Desktop is chosen |
 | Does the control daemon's `agent.open.before` hook fire for launches routed to a connected host? It must not block them. | Refusal step |
 | Does the client take a routed host's provider list from the sandbox daemon, so switched-off providers on the control daemon do not hide them? | Refusal step |
