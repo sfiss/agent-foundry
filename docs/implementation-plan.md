@@ -22,6 +22,10 @@
 - [x] Add GitHub Actions checks for scripts on GitHub-hosted Linux and macOS runners. See [workflow](contributing.md#workflow).
 - [x] Add a documentation check for relative links and anchors. See [tests and linting](contributing.md#tests-and-linting).
 
+## Orchestration proof of concept
+
+Run agent sessions through Paseo, one daemon per sandbox, before continuing with phases 3 and 4. The [Paseo spec](paseo.spec.md#4-implementation-plan) owns the tasks and the [validation checklist](paseo.spec.md#5-validation-checklist).
+
 ## 3. Capture the working setup in Git
 
 Automate the steps repeated during dogfooding. Keep the native commands in the setup guide.

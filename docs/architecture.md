@@ -1,6 +1,6 @@
 # Workspace architecture
 
-[AgentFoundry](../README.md) pairs each environment with **a named Docker SBX microVM and host-mounted project directories**. Only mutually trusted sessions share a VM.
+[AgentFoundry](../README.md) pairs each environment with **a named Docker SBX microVM and host-mounted project directories**. Only mutually trusted sessions share a VM. The [ontology](ontology.md) defines the terms.
 
 ## Deployment
 
@@ -110,4 +110,4 @@ flowchart LR
 | Automation | `af` and the SBX CLI | Automate provisioning and sign-in while keeping native lifecycle commands. |
 | Credentials | Native agent browser sign-in | Keep each login in its sandbox's data directory and retain it across stops and recreation. |
 
-The [agent workflow](usage.md#agent-workflow) covers worktrees, handoffs and services. The [implementation plan](implementation-plan.md) tracks open work.
+The [agent workflow](usage.md#agent-workflow) covers worktrees, handoffs and services. The [Paseo spec](paseo.spec.md) proposes the orchestration layer. The [implementation plan](implementation-plan.md) tracks open work.
