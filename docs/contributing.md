@@ -9,7 +9,7 @@ GitHub Actions runs on each push to `main` and on pull requests:
 | Workflow | Job | Checks |
 |---|---|---|
 | [Checks](../.github/workflows/checks.yml) | Lint and tests (Linux containers) | `make check` on `ubuntu-latest` |
-| | Tests (macOS bash 3.2) | `bats test` on `macos-latest` with the system `/bin/bash` and jq |
+| | Tests (macOS bash 3.2) | `bats test` on `macos-15-intel` with the system `/bin/bash` and jq |
 | [Commit policy](../.github/workflows/commit-messages.yml) | Conventional Commit messages | Each new commit's subject |
 
 Fix a failing run on `main` before pushing other work.

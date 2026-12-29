@@ -21,7 +21,9 @@ jobs:
 
   macos:
     name: Tests (macOS bash 3.2)
-    runs-on: macos-latest
+    # Intel: the arm64 pool repeatedly failed to assign a runner (Dec 2026).
+    runs-on: macos-15-intel
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
         with:
