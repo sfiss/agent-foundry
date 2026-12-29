@@ -186,6 +186,17 @@ Run one session per worktree. After the review, merge locally, then remove both 
 
 In Collaborative mode, Git records the worktrees in the host checkout's `.git` under sandbox paths. On the host, `git worktree list` marks them prunable and Git commands inside them fail. Manage worktrees in the sandbox, and do not run `git worktree prune` on the host while they are in use.
 
+### Run agents through Paseo
+
+For a sandbox created `--with paseo`, after the [Paseo setup](#paseo), in Paseo Desktop:
+
+1. Select the sandbox's host, named after the sandbox. The host machine's own host offers no providers.
+2. Add `/home/agent/workspace/<project>_workdir` as a project on that host.
+3. Launch **Chat** for an agent session. **Terminal** opens a shell in the sandbox.
+4. For a task, create a workspace with **Isolation** set to **New worktree** and **Branch off**. Paseo creates it under `<project>_persistentdir/worktrees/<sandbox>/<id>/<slug>`, with a generated branch name.
+
+The host machine's `paseo` CLI acts on the local daemon. Commands such as `paseo run` register the current directory as a project there before the launch is refused; remove it under the project's right-click menu, **Remove project**.
+
 ### Hand off through the persistent directory
 
 Write each handoff as `~/workspace/<project>_persistentdir/handoffs/<date>-<task>.md`, with the branch, commit, worktree, change, verification and review requests. The reviewing session reads it and writes its findings beside it. Both modes and the host see the directory. Delete a task's handoff files once its branch is merged; the commits keep the record.

@@ -271,14 +271,14 @@ kits/foundry-paseo/
 - [x] **Kit.** Build `foundry-paseo` with a pinned Node digest and a committed lockfile for `@getpaseo/cli` 0.23.0. Record which install scripts run (native modules such as `node-pty`).
 - [x] **Boot.** Create a throwaway sandbox with the kit. Confirm the daemon runs after creation, after `sbx stop` and SSH start, and after `--recreate`, listening on loopback only. Check with `ssh <sandbox>.sbx paseo daemon status`.
 - [x] **`af`.** Add `--with paseo`, the kit arguments, the `PASEO_HOME` export and the summary line, with a Bats test. Parsable output waits for milestone 3.
-- [ ] **Logins.** Sign in to Codex with `af login codex`; Claude Code is already signed in.
+- [x] **Logins.** Sign in to Claude Code and Codex with `af login <agent> --mode collaboration <projectdir>`. Each sandbox's data directory needs its own logins.
 
 **Milestone 2: control daemon**
 
 - [x] **Runtime.** Decide the control daemon runtime, then install the same Paseo version as the kit on the host machine.
 - [x] **Routing.** Register the throwaway sandbox: rerun `af` with the `paseo` CLI installed, or run `paseo host add ssh://<sandbox>.sbx --label <sandbox>`. Confirm the client shows it as a routed host with its workspaces and sessions. This is the first check: if it fails, stop and rethink the client.
-- [ ] **Refusal.** Switch off every provider. Add the `af` plugin with only the refusal hook, marked required. Confirm no agent starts on the control daemon, and that agents still start on the routed host.
-- [ ] **Sessions.** From the client, add the workdir as a project on the routed host. Start a Claude Code session and a Codex session. Create a worktree workspace and run a session there.
+- [x] **Refusal.** Switch off every provider. Add the `af` plugin with only the refusal hook, marked required. Confirm no agent starts on the control daemon, and that agents still start on the routed host.
+- [x] **Sessions.** From the client, add the workdir as a project on the routed host. Start a Claude Code session and a Codex session. Create a worktree workspace and run a session there.
 - [ ] **Persistence.** Close and reopen the client. Restart the sandbox daemon, then the control daemon. Recreate the sandbox. Check sessions and worktrees each time.
 
 **Milestone 3: `af` plugin**
@@ -352,14 +352,14 @@ kits/foundry-paseo/
 | Question | How to answer |
 |---|---|
 | ~~How does the control daemon run?~~ Paseo Desktop's bundled daemon. | Decided in milestone 2 |
-| If Desktop: does its bundled daemon read the same `config.json`, honour switched-off providers and load required plugins? Can its auto-update be held back? | Milestone 2, if Desktop is chosen |
-| Does the control daemon's `agent.open.before` hook fire for launches routed to a connected host? It must not block them. | Refusal step |
-| Does the client take a routed host's provider list from the sandbox daemon, so switched-off providers on the control daemon do not hide them? | Refusal step |
+| ~~If Desktop: does its bundled daemon read the same `config.json`, honour switched-off providers and load required plugins?~~ Yes, from `~/.paseo`. Open: can its auto-update be held back? The plugin's version requirement stops the daemon after one. | Milestone 2 |
+| ~~Does the control daemon's `agent.open.before` hook fire for launches routed to a connected host?~~ No: Claude Code and Codex sessions start on the routed host with the hook required. | Refusal step |
+| ~~Does the client take a routed host's provider list from the sandbox daemon?~~ Yes: the routed host lists Claude and Codex while every provider is off on the control daemon. | Refusal step |
 | Does a connected host reconnect by itself after the sandbox restarts or is recreated? | Persistence step |
 | ~~Does SBX rerun a `lifecycle` startup hook on every boot?~~ Yes: on create, on start after `sbx stop` (also when SSH starts it) and after `--recreate`, as user 1000, logging to `/var/log/sbx-kit-startup.log`. Open: does SBX restart a background hook that exits, and stop it cleanly on `sbx stop`? What does `long-running@1` change? | Boot step; the rest when a crash or shutdown matters |
 | ~~Can a hook read `SANDBOX_NAME`?~~ Not needed: `af` passes the sandbox name as a kit argument. | Boot step |
 | Does Paseo make network requests of its own: update checks, voice model downloads, model catalogs? Dictation's model download is switched off in the kit; Paseo's Claude Code update check can query `downloads.claude.ai`. About 20 bundled plugins load at start, including `cloudflared-tunnel` and `tailscale-funnel`; review whether to switch them off. | Policy log during the PoC |
-| Does metadata generation (titles, branch names) start extra model calls, and should it be limited? | Settings review |
+| Metadata generation names agents, worktree slugs and branches with extra model calls. Should it be limited? | Settings review |
 | ~~Does the Paseo app show a connected host's workspaces and agent sessions?~~ | Confirmed from source ([routing](#target-architecture)); checked at runtime in milestone 2 |
 | How should a Paseo version bump be promoted, given that the kit and the control daemon must match? | After the PoC |
 

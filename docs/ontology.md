@@ -85,7 +85,8 @@ flowchart TD
 | **Paseo host** | A connection to a daemon saved by a client. Not a machine. | Host | Planned |
 | **Connected host** | A connection to a daemon saved by another daemon, which can then route work there. One-way, one hop. | Connected host | Target: control daemon → sandbox daemons. Between sandboxes: [backlog](backlog.md#cross-project-delegation) |
 | **Control daemon** | A daemon on the host machine that runs no agents. Every client's single Paseo host; reaches sandbox daemons as connected hosts and creates sandboxes through `af`. | — | [Target](paseo.spec.md#target-architecture) |
-| **Workspace** | One working directory on a daemon where agent sessions run: the workdir or a worktree. | Workspace | Planned |
+| **Paseo project** | A directory registered on one daemon, grouping its workspaces: a sandbox's workdir. Narrower than a project, which has one Paseo project per sandbox. | Project | PoC |
+| **Workspace** | One working directory in a Paseo project where agent sessions run: the workdir or a worktree. | Workspace | PoC |
 | **Agent profile** | A saved launch preset: harness, model, mode and instructions. A persona is translated into one. | Agent profile | Planned |
 | **Coordinator** | An agent session that splits a task and delegates to subagents in the same sandbox. A role, not a separate sandbox. | — | Planned |
 | **Subagent** | An agent session started by another agent session. | Subagent | Planned |
