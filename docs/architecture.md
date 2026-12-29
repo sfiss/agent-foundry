@@ -52,19 +52,19 @@ flowchart TB
 
 `af` requires a project directory argument. Relative project paths and `./af-mounts/` resolve from the directory where `af` is launched. In the table, `<project>` is the name derived from the project directory's basename. See the [usage guide](usage.md) for examples.
 
-| Used by | Host source | Sandbox target |
-|---|---|---|
-| Collaborative workdir | `<projectdir>` | `~/workspace/<project>_workdir` |
-| Delegated workdir | `./af-mounts/<project>_workdir/` | `~/workspace/<project>_workdir` |
-| Both modes | `./af-mounts/<project>_persistent/` | `~/workspace/<project>_persistentdir` |
-| Agent data, per sandbox | `./af-mounts/<sandbox>_data/` | `~/workspace/<project>_data` |
+| Mount | Host source | Sandbox target | Holds |
+|---|---|---|---|
+| Workdir, Collaborative | `<projectdir>` | `~/workspace/<project>_workdir` | The developer's own checkout, edited from both sides, and its task worktrees. |
+| Workdir, Delegated | `./af-mounts/<project>_workdir/` | `~/workspace/<project>_workdir` | A managed clone that only the sandbox edits, and its task worktrees. |
+| Persistent, per project | `./af-mounts/<project>_persistent/` | `~/workspace/<project>_persistentdir` | Unversioned coordination files shared by both modes and the host: plans, decisions, handoffs and artifacts. |
+| Data, per sandbox | `./af-mounts/<sandbox>_data/` | `~/workspace/<project>_data` | Agent logins, settings and sessions. Credentials, never shared between sandboxes. |
 
 1. Resolve the project path and prepare the host directories before creating the sandbox.
 2. In Delegated mode, provision the managed workdir on first start. Clone from the local repo and check out the host's current branch at its local commit, including any unpushed commits. Pending host edits stay in the original folder. On later starts, preserve the managed workdir's current branch and edits.
 3. Create or reuse a mode-specific sandbox, such as `agent-foundry-collab` or `agent-foundry-delegate`. Check the recorded project source, tool selection and mount sources before reusing or replacing an existing sandbox.
 4. Point each selected agent at its folder in the data directory, `.claude` or `.codex`, through `CLAUDE_CONFIG_DIR` or `CODEX_HOME` in `/etc/sandbox-persistent.sh`. `af` rewrites this block on every start, unless the sandbox has no recorded selection.
 
-The persistent directory is shared across modes for the same project and holds project coordination files. The data directory belongs to one sandbox and holds agent logins and sessions, so two sandboxes never share credentials or session history. Open the mounted workdir in the editor or agent session. Agents run in tmux sessions reached over SSH, VS Code or the SBX terminal. Host-side provisioning stays with `af` and SBX.
+Open the mounted workdir in the editor or agent session. Agents run in tmux sessions reached over SSH, VS Code or the SBX terminal. Host-side provisioning stays with `af` and SBX.
 
 | Operation | Effect |
 |---|---|
@@ -107,7 +107,8 @@ flowchart LR
 | Sandbox | Docker SBX | Team compatibility and a private project VM. |
 | Environment | SBX shell workload and Dockerfile-backed kits | Pin agent tooling and reproduce its installation. |
 | Human access | SBX terminal and SSH | Use the same mounted project paths over either connection. |
+| Sessions | Agent CLIs in tmux | Established and needs no extra service. Orchestrators such as T3 Code and Paseo instead run a long-lived server that drives agents through the Claude Agent SDK and `codex app-server` and resumes them by session ID. See the [backlog](backlog.md#session-interface). |
 | Automation | `af` and the SBX CLI | Automate provisioning and sign-in while keeping native lifecycle commands. |
 | Credentials | Native agent browser sign-in | Keep each login in its sandbox's data directory and retain it across stops and recreation. |
 
-See [work in parallel](usage.md#work-in-parallel) for the tmux, worktree, handoff and service commands. The [implementation plan](implementation-plan.md) tracks open work.
+The [agent workflow](usage.md#agent-workflow) covers tmux, worktrees, handoffs and services. The [implementation plan](implementation-plan.md) tracks open work.

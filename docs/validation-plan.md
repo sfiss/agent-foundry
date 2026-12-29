@@ -14,7 +14,7 @@ The working tree based on `7adc6b9` was exercised on Apple silicon macOS 26.6.2 
 | VS Code | Remote SSH opened the Collaborative workdir and ran the Claude Code extension in the VM. VS Code Server's prerequisite check first failed because the base image lacks `/etc/ld.so.cache`; running `ldconfig` in the VM fixed it. The `foundry-vscode` kit packages that fix. |
 | Isolation checks | SSH opened the intended VM. The sandbox reported its own Docker engine and no forwarded SSH agent socket. The active network policy used a deny fallback with development and provider allow rules. |
 
-The restructured `af` on `fix/af-review` (`3c659f7`) was then exercised with real SBX on the Mac. Delegated mode was not rerun.
+The restructured `af` on `fix/af-review` (`3c659f7`) was then exercised with real SBX on the same macOS host. Delegated mode was not rerun.
 
 | Area | Observed result |
 |---|---|

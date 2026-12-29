@@ -51,7 +51,7 @@ Each mode gets its own sandbox. The SBX terminal opens in `~/workspace`, where b
 
 Run `af --help` for the CLI options. Start an agent in the printed workdir from the SBX terminal or use the printed SSH command. Before signing in, check the [host policy](architecture.md#host-policy).
 
-For VS Code Remote SSH, create the sandbox with `--with vscode`, connect to the printed hostname, such as `project-a-collab.sbx`, and open the printed workdir. Install agent extensions in the remote window so they run in the sandbox. To install them on every sandbox automatically, add their IDs to `remote.SSH.defaultExtensions` in your VS Code **User** settings on the Mac:
+For VS Code Remote SSH, create the sandbox with `--with vscode`, connect to the printed hostname, such as `project-a-collab.sbx`, and open the printed workdir. Install agent extensions in the remote window so they run in the sandbox. To install them on every sandbox automatically, add their IDs to `remote.SSH.defaultExtensions` in your VS Code **User** settings on the host:
 
 ```json
 "remote.SSH.defaultExtensions": ["anthropic.claude-code", "openai.chatgpt"]
@@ -81,7 +81,7 @@ For each selected agent, `af` creates `.claude` or `.codex` in the data director
 
 ## Sign in to the agents
 
-From the same launch directory on your Mac, run the login for each installed agent:
+From the same launch directory on the host, run the login for each installed agent:
 
 ```sh
 af login codex --mode collaboration ./agent-foundry
@@ -90,8 +90,8 @@ af login claude --mode collaboration ./agent-foundry
 
 | Agent | Browser step |
 |---|---|
-| Codex | Open the printed URL on your Mac. Keep the terminal open while SSH forwards the browser callback on local port `1455`. |
-| Claude Code | Open the printed URL on your Mac. Paste the browser's authorization code back into the terminal when prompted. |
+| Codex | Open the printed URL in a browser on the host. Keep the terminal open while SSH forwards the browser callback on local port `1455`. |
+| Claude Code | Open the printed URL in a browser on the host. Paste the browser's authorization code back into the terminal when prompted. |
 
 Omit `--mode` for a Delegated sandbox. The sandbox must exist and include the agent. Logins are stored in the data directory and survive `--recreate`.
 
@@ -128,13 +128,33 @@ To remove a token, delete the entry with `security delete-generic-password -s af
 
 Avoid a global SBX `github` secret. Every sandbox receives it, including those of other projects.
 
-## Work in parallel
+## Resume and manage
 
-Run several agent sessions in one sandbox when they trust each other. Give each task its own worktree and each session its own tmux session.
+Run the same command from the same launch directory to reuse the mounts. Delegated mode preserves the managed checkout's current branch and edits. When the sandbox is stopped, SSH starts it. Older sandboxes created with mounts under `/workspace` retain those paths, which `af` prints on reuse. Sandboxes created before the data directory keep logins and sessions in the VM until recreated.
+
+```sh
+sbx ls
+sbx inspect project-a-collab
+sbx stop project-a-collab
+```
+
+To replace a sandbox, pass `--recreate`. Without `--with`, the replacement uses the recorded selection. To change it, run this from the same launch directory:
+
+```sh
+af --mode collaboration --recreate --with claude,codex,vscode ./agent-foundry
+```
+
+`--recreate` removes the existing VM without another prompt, including its running sessions and other VM-local files. The host workdir, persistent directory and data directory survive, so agent logins and saved sessions carry over. Sandboxes without a recorded selection require `--with`. If creating the replacement fails, `af` keeps the new selection and prints the command to retry. If the sandbox is absent, `af` creates it normally.
+
+If a setup was interrupted and reports a stale lock, check that no `af` process is using the reported directory, then remove the empty lock with `rmdir` and retry.
+
+## Agent workflow
+
+How agents and orchestrators run parallel work inside one AgentFoundry sandbox. Sessions in one sandbox must trust each other; see [workspace and collaboration](architecture.md#workspace-and-collaboration). Give each task its own worktree and each session its own tmux session.
 
 ### Keep sessions running with tmux
 
-Agents started in tmux keep running when SSH, VS Code or the SBX terminal disconnects. Open the session first, then start the agent in its shell, which sets `CLAUDE_CONFIG_DIR` and `CODEX_HOME`:
+Interactive agent CLIs started in tmux keep running when SSH, VS Code or the SBX terminal disconnects. Open the session first, then start the agent in its shell, which sets `CLAUDE_CONFIG_DIR` and `CODEX_HOME`:
 
 ```sh
 tmux new -s claude -c ~/workspace/project-a_workdir
@@ -159,7 +179,7 @@ In Collaborative mode, Git records the worktrees in the host checkout's `.git` u
 
 ### Hand off through the persistent directory
 
-Write each handoff as `~/workspace/<project>_persistentdir/handoffs/<date>-<task>.md`, with the branch, commit, worktree, change, verification and review requests. The reviewing session reads it and writes its findings beside it. Both modes and the host see the directory.
+Write each handoff as `~/workspace/<project>_persistentdir/handoffs/<date>-<task>.md`, with the branch, commit, worktree, change, verification and review requests. The reviewing session reads it and writes its findings beside it. Both modes and the host see the directory. Delete a task's handoff files once its branch is merged; the commits keep the record.
 
 ### Run project services
 
@@ -170,23 +190,3 @@ sbx port publish project-a-collab 8080:8080
 ```
 
 The host side binds to `127.0.0.1` only. [`test/compose-smoke.yaml`](../test/compose-smoke.yaml) is a minimal example. Remove the forward with `sbx port unpublish`.
-
-## Resume and manage
-
-Run the same command from the same launch directory to reuse the mounts. Delegated mode preserves the managed checkout's current branch and edits. When the sandbox is stopped, SSH starts it. Older sandboxes created with mounts under `/workspace` retain those paths, which `af` prints on reuse. Sandboxes created before the data directory keep logins and sessions in the VM until recreated.
-
-```sh
-sbx ls
-sbx inspect project-a-collab
-sbx stop project-a-collab
-```
-
-To replace a sandbox, pass `--recreate`. Without `--with`, the replacement uses the recorded selection. To change it, run this from the same launch directory:
-
-```sh
-af --mode collaboration --recreate --with claude,codex,vscode ./agent-foundry
-```
-
-`--recreate` removes the existing VM without another prompt, including its running sessions and other VM-local files. The host workdir, persistent directory and data directory survive, so agent logins and saved sessions carry over. Sandboxes without a recorded selection require `--with`. If creating the replacement fails, `af` keeps the new selection and prints the command to retry. If the sandbox is absent, `af` creates it normally.
-
-If a setup was interrupted and reports a stale lock, check that no `af` process is using the reported directory, then remove the empty lock with `rmdir` and retry.
