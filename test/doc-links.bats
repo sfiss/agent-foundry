@@ -32,6 +32,7 @@ An [untracked file](sub/untracked.md) and a [titled one](sub/gone.md 'Title').
   ## See [usage](sub/usage.md)
 
 [ref]: sub/ref-missing.md
+[^1]: A footnote, [here](./) and [up](sub/..).
 EOF
     cat > "$docs/sub/usage.md" <<'EOF'
 # Use it
