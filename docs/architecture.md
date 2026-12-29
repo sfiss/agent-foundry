@@ -83,6 +83,32 @@ Open the mounted workdir in the editor or agent session. Agents run in the SBX t
 | Shared directory | Holds plans, decisions, Markdown handoffs and artifacts. The host can copy a handoff between project persistent directories. The receiving agent works in its own project. |
 | Session | Each agent CLI owns its conversation and execution state in the sandbox's data directory. |
 
+## Orchestration
+
+Proof of concept. [Paseo](paseo.spec.md) manages agent sessions across sandboxes from one client. `af` keeps provisioning.
+
+```mermaid
+flowchart LR
+    Client["Paseo Desktop app"] --> Control
+    subgraph Host["Execution host"]
+        Control["Control daemon<br/>no providers · refusal plugin"]
+        af -->|"paseo host add"| Control
+    end
+    subgraph VM["Sandbox, --with paseo"]
+        Daemon["Sandbox daemon<br/>127.0.0.1:6767"] --> Agents["Codex · Claude Code"]
+    end
+    Control -->|"connected host, over SSH"| Daemon
+```
+
+| Part | Where and how | State |
+|---|---|---|
+| Sandbox daemon | `foundry-paseo` kit, started at every boot. Listens on loopback in the VM, relay off. Paseo is root-owned, so a client cannot update it. | `<project>_data/.paseo`. Task worktrees in `<project>_persistentdir/worktrees/<sandbox>/`. |
+| Control daemon | Paseo Desktop's daemon on the host. Every provider is off, and the required `af` plugin refuses each launch, so the host runs no agents. | `~/.paseo` on the host |
+| Connected host | `af` registers a sandbox created `--with paseo` once, by its SSH name. The control daemon pins its identity and reconnects after restarts and `--recreate`. | The control daemon's host list |
+| Client | Connects only to the control daemon and reaches each sandbox as a routed host, one hop. | None |
+
+Sandbox daemons never connect to each other or to the host. Kit and control daemon run the same pinned Paseo version.
+
 ## Model access and observability
 
 Direct connections preserve native authentication, including OAuth and subscriptions where supported. The gateway and telemetry are independently optional.
@@ -109,5 +135,6 @@ flowchart LR
 | Human access | SBX terminal and SSH | Use the same mounted project paths over either connection. |
 | Automation | `af` and the SBX CLI | Automate provisioning and sign-in while keeping native lifecycle commands. |
 | Credentials | Native agent browser sign-in | Keep each login in its sandbox's data directory and retain it across stops and recreation. |
+| Orchestration, PoC | Paseo | One client for sessions in every sandbox; provisioning stays in `af`. |
 
-The [agent workflow](usage.md#agent-workflow) covers worktrees, handoffs and services. The [Paseo spec](paseo.spec.md) proposes the orchestration layer. The [implementation plan](implementation-plan.md) tracks open work.
+The [agent workflow](usage.md#agent-workflow) covers worktrees, handoffs and services. The [Paseo spec](paseo.spec.md) owns the orchestration design and its open questions. The [implementation plan](implementation-plan.md) tracks open work.

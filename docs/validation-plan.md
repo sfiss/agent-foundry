@@ -26,6 +26,16 @@ The restructured `af` on `fix/af-review` (`3c659f7`) was then exercised with rea
 | Credentials | No cloud, cluster, registry or Git credentials were present apart from the agent logins in the data directory. `GH_TOKEN` was a placeholder that GitHub rejected, and the proxy injected no GitHub credential. Set a repository-scoped token with `sbx secret set github` before pushing. |
 | GitHub token | After `af github-token` stored a repository-scoped token in the Keychain, the sandbox pushed to `origin`, and GitHub denied a push to another repository of the same account. `GH_TOKEN` in the VM stayed a placeholder. |
 
+The Paseo PoC (`3e9a6e4` to `8dad25c`) was exercised with Paseo Desktop 0.23.0 on an Apple silicon macOS host, using a throwaway Collaborative sandbox. Kit and refusal details were also checked in local containers. Open items stay in the [Paseo validation checklist](paseo.spec.md#5-validation-checklist).
+
+| Area | Observed result |
+|---|---|
+| Boot | The kit's daemon started on create, `--recreate` and an SSH start after `sbx stop`. It listened on `127.0.0.1:6767` only, with the relay off and no connected hosts. In the kit image, `/opt/paseo` was not writable by the agent user. |
+| Registration | `af --with paseo` registered the sandbox on the Desktop daemon once. It came online with the sandbox's own server ID, and the app listed it as a host with Claude Code and Codex. |
+| Refusal | With every provider off and the `af` plugin required, `paseo run` on the control daemon was refused, but it still created a project. In containers, each layer refused on its own, and so did sending to an existing agent. Routed launches were not blocked. |
+| Sessions | After `af login … --mode collaboration`, Codex and Claude Code sessions ran in the sandbox. Two worktree workspaces landed in `<project>_persistentdir/worktrees/<sandbox>/`. |
+| Persistence | Sessions, worktrees and the registration survived closing the app, restarting either daemon and `--recreate`. Sessions resumed with their history. |
+
 ## Before dogfooding
 
 - [ ] Setup uses only the documented host prerequisites and changes. Agent backends, project dependencies and services run inside the sandbox.

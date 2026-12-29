@@ -1,7 +1,8 @@
 #!/bin/bash
 # Exercise af against real SBX on the host with a throwaway project: create, reuse, recreate
-# with agent data kept, the VS Code kit, and a Compose service behind a loopback-only published
-# port. Removes what it creates.
+# with agent data kept, the VS Code kit, the Paseo daemon on loopback only and its registration on
+# the host's Paseo daemon, and a Compose service behind a loopback-only published port. Removes
+# what it creates.
 set -euo pipefail
 
 repo=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
@@ -10,11 +11,24 @@ name="af-smoke-$$"
 sandbox="$name-collab"
 host_port=$((18000 + $$ % 1000))
 launch=''
+control=false
 
 step() { printf '==> %s\n' "$1"; }
 die() { printf 'FAIL  %s\n' "$1" >&2; exit 1; }
 
+# Print the host Paseo daemon's registration IDs and statuses for the sandbox.
+paseo_registrations() {
+    paseo host ls --json 2>/dev/null |
+        jq -r --arg label "$sandbox" '.[] | select(.label == $label) | "\(.registrationId) \(.status)"'
+}
+
 cleanup() {
+    local id _
+    if [[ $control == true ]]; then
+        while read -r id _; do
+            paseo host rm "$id" >/dev/null 2>&1 || true
+        done < <(paseo_registrations)
+    fi
     sbx rm --force "$sandbox" >/dev/null 2>&1 || true
     if [[ -n $launch ]]; then rm -rf -- "$launch"; fi
 }
@@ -25,7 +39,7 @@ in_sandbox() {
 
 # run_af <expected output> <af argument>...
 run_af() {
-    local expected=$1 output
+    local expected=$1
     shift
     output=$("$af" "$@" 2>&1) || die "af $* failed:"$'\n'"$output"
     [[ $output == *"$expected"* ]] || die "af $* did not print '$expected':"$'\n'"$output"
@@ -42,6 +56,10 @@ listeners() {
 
 command -v sbx >/dev/null || die "Install SBX first."
 if grep -Fxq -- "$sandbox" < <(sbx ls --quiet); then die "Sandbox $sandbox already exists."; fi
+# Check the registration only when a Paseo daemon runs on the host, as af does.
+if command -v paseo >/dev/null && command -v jq >/dev/null && paseo host ls --json >/dev/null 2>&1; then
+    control=true
+fi
 launch=$(mktemp -d "${TMPDIR:-/tmp}/af-smoke.XXXXXX")
 trap cleanup EXIT
 mkdir "$launch/$name"
@@ -61,13 +79,41 @@ step "Write a marker to the agent data directory"
 in_sandbox '. /etc/sandbox-persistent.sh && echo kept > "$CLAUDE_CONFIG_DIR/af-smoke-marker"'
 
 step "Recreate it with another selection"
-run_af 'With:       claude,vscode' --mode collaboration --recreate --with claude,vscode "$name"
+run_af 'With:       claude,paseo,vscode' --mode collaboration --recreate --with claude,paseo,vscode "$name"
 # shellcheck disable=SC2016 # Expanded in the sandbox.
 [[ $(in_sandbox '. /etc/sandbox-persistent.sh && cat "$CLAUDE_CONFIG_DIR/af-smoke-marker"') == kept ]] ||
     die "The agent data marker did not survive --recreate."
 
 step "Check the VS Code kit's prerequisite"
 in_sandbox 'test -s /etc/ld.so.cache' || die "/etc/ld.so.cache is missing, so VS Code Server would fail its check."
+
+step "Check that the Paseo daemon listens on loopback only"
+# The daemon starts in the background at boot.
+for _ in $(seq 60); do
+    bound=$(in_sandbox 'ss -ltnH "sport = :6767"') || die "ss failed in the sandbox."
+    [[ -n $bound ]] && break
+    sleep 2
+done
+[[ -n $bound ]] || die "Nothing listens on port 6767 in the sandbox."
+while read -r line; do
+    [[ $line == *" 127.0.0.1:6767 "* ]] || die "The Paseo daemon does not listen on loopback only:"$'\n'"$bound"
+done <<< "$bound"
+
+if [[ $control == true ]]; then
+    step "Check that the host's Paseo daemon reaches it"
+    [[ $output == *"Registered $sandbox on the local Paseo daemon."* ]] ||
+        die "af did not register $sandbox:"$'\n'"$output"
+    [[ $(paseo --version) == "$(in_sandbox paseo --version)" ]] ||
+        die "The host's Paseo version differs from the kit's."
+    for _ in $(seq 30); do
+        [[ $(paseo_registrations) == *" online" ]] && break
+        sleep 2
+    done
+    [[ $(paseo_registrations) == *" online" ]] ||
+        die "The host's Paseo daemon does not show $sandbox online:"$'\n'"$(paseo_registrations)"
+else
+    printf 'SKIP  No Paseo daemon on the host, so the registration is not checked.\n'
+fi
 
 step "Run a Compose service on the sandbox's Docker engine"
 in_sandbox 'docker compose -f - up -d --wait' < "$repo/test/compose-smoke.yaml" >/dev/null 2>&1 ||

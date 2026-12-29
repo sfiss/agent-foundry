@@ -288,8 +288,8 @@ kits/foundry-paseo/
 
 **Wrap-up**
 
-- [ ] **Docs.** Usage guide section for Paseo, architecture update and validation record.
-- [ ] **Smoke test.** Extend `test/host-smoke` with the sandbox daemon's loopback-only listener and a CLI call through the control daemon.
+- [x] **Docs.** Usage guide section for Paseo, architecture update and validation record.
+- [x] **Smoke test.** Extend `test/host-smoke` with the sandbox daemon's loopback-only listener and a CLI call through the control daemon. The CLI cannot route to a connected host, so the smoke test checks that the control daemon shows the sandbox online.
 
 ### After the PoC
 
@@ -302,28 +302,28 @@ kits/foundry-paseo/
 ## 5. Validation checklist
 
 **Provisioning**
-- [ ] `af --with paseo` creates the sandbox, and `ssh <sandbox>.sbx paseo daemon status` reports the pinned version.
+- [x] `af --with paseo` creates the sandbox, and `ssh <sandbox>.sbx paseo daemon status` reports the pinned version.
 - [ ] The kit pins Node by digest and Paseo by lockfile; rebuilding gives the same Paseo version.
 - [ ] `test/sandbox-checks` still passes: only the three project mounts, no SSH agent, no host credentials.
 - [ ] The `af` plugin creates a sandbox and registers it; the control daemon's `paseo host ls` lists it.
 
 **Isolation and network**
-- [ ] `ss -ltn` in the sandbox shows the daemon on `127.0.0.1:6767` only.
-- [ ] The sandbox daemon shows the relay disabled, and its `paseo host ls` is empty.
+- [x] `ss -ltn` in the sandbox shows the daemon on `127.0.0.1:6767` only.
+- [x] The sandbox daemon shows the relay disabled, and its `paseo host ls` is empty.
 - [ ] `sbx policy log` shows no new destinations from Paseo during the PoC.
 - [ ] Agent processes are children of the sandbox daemon; nothing agent-related runs on the host machine.
 
 **Control daemon**
-- [ ] The client offers no provider on the control daemon, and a launch through the CLI or API is refused.
-- [ ] With one provider switched back on for the test, the refusal hook still refuses the launch.
-- [ ] The control daemon's version matches the kit's.
+- [x] The client offers no provider on the control daemon, and a launch through the CLI or API is refused.
+- [x] With one provider switched back on for the test, the refusal hook still refuses the launch.
+- [x] The control daemon's version matches the kit's.
 - [ ] The control daemon listens on loopback only and has the relay disabled.
 
 **Sessions**
 - [ ] Claude Code and Codex start from the client on the routed host, use the logins in the data directory and the pinned harness versions.
-- [ ] A worktree workspace is created under `<project>_persistentdir/worktrees/<sandbox>/`.
-- [ ] Closing the client leaves sessions running; reopening shows live output.
-- [ ] After either daemon restarts and after `--recreate`, sessions are listed and resume with their history.
+- [x] A worktree workspace is created under `<project>_persistentdir/worktrees/<sandbox>/`.
+- [x] Closing the client leaves sessions running; reopening shows live output.
+- [x] After either daemon restarts and after `--recreate`, sessions are listed and resume with their history.
 
 **Client**
 - [ ] The client saves only the control daemon and shows each sandbox as "Via" the control daemon.
