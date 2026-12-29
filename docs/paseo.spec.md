@@ -266,7 +266,7 @@ kits/foundry-paseo/
 **Milestone 1: sandbox daemon**
 
 - [x] **Kit.** Build `foundry-paseo` with a pinned Node digest and a committed lockfile for `@getpaseo/cli` 0.23.0. Record which install scripts run (native modules such as `node-pty`).
-- [ ] **Boot.** Create a throwaway sandbox with the kit. Confirm the daemon runs after creation, after `sbx stop` and SSH start, and after `--recreate`, listening on loopback only. Check with `ssh <sandbox>.sbx paseo daemon status`.
+- [x] **Boot.** Create a throwaway sandbox with the kit. Confirm the daemon runs after creation, after `sbx stop` and SSH start, and after `--recreate`, listening on loopback only. Check with `ssh <sandbox>.sbx paseo daemon status`.
 - [x] **`af`.** Add `--with paseo`, the kit arguments, the `PASEO_HOME` export and the summary line, with a Bats test. Parsable output waits for milestone 3.
 - [ ] **Logins.** Sign in to Codex with `af login codex`; Claude Code is already signed in.
 
@@ -352,9 +352,9 @@ kits/foundry-paseo/
 | Does the control daemon's `agent.open.before` hook fire for launches routed to a connected host? It must not block them. | Refusal step |
 | Does the client take a routed host's provider list from the sandbox daemon, so switched-off providers on the control daemon do not hide them? | Refusal step |
 | Does a connected host reconnect by itself after the sandbox restarts or is recreated? | Persistence step |
-| Does SBX rerun a `lifecycle` startup hook on every boot, restart a background hook that exits, and stop it cleanly on `sbx stop`? What does `long-running@1` change? | Kit spec and the boot step |
-| Can a hook read `SANDBOX_NAME`, or must `af` pass the sandbox name as an argument? | Boot step |
-| Does Paseo make network requests of its own: update checks, voice model downloads, model catalogs? Dictation's model download is switched off in the kit; Paseo's Claude Code update check can query `downloads.claude.ai`. | Policy log during the PoC |
+| ~~Does SBX rerun a `lifecycle` startup hook on every boot?~~ Yes: on create, on start after `sbx stop` (also when SSH starts it) and after `--recreate`, as user 1000, logging to `/var/log/sbx-kit-startup.log`. Open: does SBX restart a background hook that exits, and stop it cleanly on `sbx stop`? What does `long-running@1` change? | Boot step; the rest when a crash or shutdown matters |
+| ~~Can a hook read `SANDBOX_NAME`?~~ Not needed: `af` passes the sandbox name as a kit argument. | Boot step |
+| Does Paseo make network requests of its own: update checks, voice model downloads, model catalogs? Dictation's model download is switched off in the kit; Paseo's Claude Code update check can query `downloads.claude.ai`. About 20 bundled plugins load at start, including `cloudflared-tunnel` and `tailscale-funnel`; review whether to switch them off. | Policy log during the PoC |
 | Does metadata generation (titles, branch names) start extra model calls, and should it be limited? | Settings review |
 | ~~Does the Paseo app show a connected host's workspaces and agent sessions?~~ | Confirmed from source ([routing](#target-architecture)); checked at runtime in milestone 2 |
 | How should a Paseo version bump be promoted, given that the kit and the control daemon must match? | After the PoC |
