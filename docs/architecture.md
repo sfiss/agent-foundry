@@ -64,7 +64,7 @@ flowchart TB
 3. Create or reuse a mode-specific sandbox, such as `agent-foundry-collab` or `agent-foundry-delegate`. Check the recorded project source, tool selection and mount sources before reusing or replacing an existing sandbox.
 4. Point each selected agent at its folder in the data directory, `.claude` or `.codex`, through `CLAUDE_CONFIG_DIR` or `CODEX_HOME` in `/etc/sandbox-persistent.sh`. `af` rewrites this block on every start, unless the sandbox has no recorded selection.
 
-The persistent directory is shared across modes for the same project and holds project coordination files. The data directory belongs to one sandbox and holds agent logins and sessions, so two sandboxes never share credentials or session history. Open the mounted workdir in the editor or agent session. T3 Code is planned as a session interface over SSH. Host-side provisioning stays with `af` and SBX.
+The persistent directory is shared across modes for the same project and holds project coordination files. The data directory belongs to one sandbox and holds agent logins and sessions, so two sandboxes never share credentials or session history. Open the mounted workdir in the editor or agent session. Agents run in tmux sessions reached over SSH, VS Code or the SBX terminal. Host-side provisioning stays with `af` and SBX.
 
 | Operation | Effect |
 |---|---|
@@ -79,9 +79,9 @@ The persistent directory is shared across modes for the same project and holds p
 |---|---|
 | MicroVM | Isolates projects and trust levels. Sessions inside may share access to files, processes and credentials. |
 | Project Docker engine | Runs builds, services and tests for authorized processes. Use separate VMs if access must differ. |
-| Git worktree | Gives each task an independent checkout and shares local commits across sessions. Keep linked worktree files and Git metadata on host mounts if they need to survive recreation. |
-| Shared directory | Holds plans, decisions, handoffs and artifacts. The host can copy a handoff between project persistent directories. The receiving agent works in its own project. |
-| Session | Each agent CLI owns its conversation and execution state in the sandbox's data directory. |
+| Git worktree | Gives each task an independent checkout and shares local commits across sessions. Task worktrees live in the workdir's `.worktrees/`, so files and Git metadata survive recreation. |
+| Shared directory | Holds plans, decisions, Markdown handoffs and artifacts. The host can copy a handoff between project persistent directories. The receiving agent works in its own project. |
+| Session | Each agent CLI owns its conversation and execution state in the sandbox's data directory. tmux keeps it running across disconnects. |
 
 ## Model access and observability
 
@@ -110,4 +110,4 @@ flowchart LR
 | Automation | `af` and the SBX CLI | Automate provisioning and sign-in while keeping native lifecycle commands. |
 | Credentials | Native agent browser sign-in | Keep each login in its sandbox's data directory and retain it across stops and recreation. |
 
-The [implementation plan](implementation-plan.md) tracks T3 Code, tmux, worktrees, Compose, and GitHub-hosted CI.
+See [work in parallel](usage.md#work-in-parallel) for the tmux, worktree, handoff and service commands. The [implementation plan](implementation-plan.md) tracks open work.

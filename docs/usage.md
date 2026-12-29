@@ -128,6 +128,49 @@ To remove a token, delete the entry with `security delete-generic-password -s af
 
 Avoid a global SBX `github` secret. Every sandbox receives it, including those of other projects.
 
+## Work in parallel
+
+Run several agent sessions in one sandbox when they trust each other. Give each task its own worktree and each session its own tmux session.
+
+### Keep sessions running with tmux
+
+Agents started in tmux keep running when SSH, VS Code or the SBX terminal disconnects. Open the session first, then start the agent in its shell, which sets `CLAUDE_CONFIG_DIR` and `CODEX_HOME`:
+
+```sh
+tmux new -s claude -c ~/workspace/project-a_workdir
+claude
+```
+
+Detach with `Ctrl-b d`. From any later connection, list sessions with `tmux ls` and reattach with `tmux attach -t claude`. Avoid `tmux new -d 'claude'`: a command passed to tmux skips the login shell and can miss the data directory settings. Stopping or recreating the sandbox ends tmux sessions; continue the conversation with `claude --continue` or `codex resume --last`.
+
+### One worktree per task
+
+Create task worktrees under `.worktrees/` in the workdir. They sit on the host mount, so they survive `--recreate`. Ignore the folder in the project's `.gitignore` or `.git/info/exclude`.
+
+```sh
+cd ~/workspace/project-a_workdir
+git worktree add .worktrees/<task> -b <branch>                # implement
+git worktree add --detach .worktrees/review-<task> <branch>   # review the same commit
+```
+
+Run one session per worktree. After the review, merge locally, then remove both worktrees with `git worktree remove` and the branch with `git branch -d`.
+
+In Collaborative mode, Git records the worktrees in the host checkout's `.git` under sandbox paths. On the host, `git worktree list` marks them prunable and Git commands inside `.worktrees/` fail. Manage worktrees in the sandbox, and do not run `git worktree prune` on the host while they are in use.
+
+### Hand off through the persistent directory
+
+Write each handoff as `~/workspace/<project>_persistentdir/handoffs/<date>-<task>.md`, with the branch, commit, worktree, change, verification and review requests. The reviewing session reads it and writes its findings beside it. Both modes and the host see the directory.
+
+### Run project services
+
+Run services on the sandbox's own Docker engine, for example with Compose. Publish container ports on all VM interfaces, such as `8080:8080`, because SBX forwards host ports to the VM's `eth0`. Then publish the port from the host:
+
+```sh
+sbx port publish project-a-collab 8080:8080
+```
+
+The host side binds to `127.0.0.1` only. [`test/compose-smoke.yaml`](../test/compose-smoke.yaml) is a minimal example. Remove the forward with `sbx port unpublish`.
+
 ## Resume and manage
 
 Run the same command from the same launch directory to reuse the mounts. Delegated mode preserves the managed checkout's current branch and edits. When the sandbox is stopped, SSH starts it. Older sandboxes created with mounts under `/workspace` retain those paths, which `af` prints on reuse. Sandboxes created before the data directory keep logins and sessions in the VM until recreated.

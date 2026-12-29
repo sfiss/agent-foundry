@@ -8,7 +8,11 @@ Pick this up when the first remote-only project needs it. Private Git authentica
 
 ## Cross-project delegation
 
-Evaluate T3 Code linked environments after single-sandbox T3 access works. Confirm the source T3 server can reach the destination through an allowed route. Start with a one-way link and verify a handoff, the destination worktree, and the returned result. The host can copy Markdown handoffs between persistent directories in the meantime.
+If a session interface is adopted, evaluate its linked environments. Confirm the source can reach the destination through an allowed route. Start with a one-way link and verify a handoff, the destination worktree, and the returned result. The host can copy Markdown handoffs between persistent directories in the meantime.
+
+## Session interface
+
+Choose a graphical or remote interface for starting, monitoring and steering sessions only if tmux over SSH falls short. The [orchestrator comparison](../.ideas/agent-foundry.orchestrator-comparison.v2.md) ranks the candidates. Check telemetry defaults and that it runs inside the sandbox behind the SBX policy.
 
 ## Agent commit authors
 

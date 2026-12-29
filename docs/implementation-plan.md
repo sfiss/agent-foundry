@@ -14,7 +14,6 @@
 
 ## 2. Build the daily workflow inside AgentFoundry
 
-- [ ] Connect T3 Code to the sandbox over SSH. Verify it detects both installed providers and can start, monitor, steer and resume sessions.
 - [ ] Exercise independent terminal sessions with tmux.
 - [ ] Set up per-task Git worktrees and shared Markdown handoffs. Use one session to implement a setup improvement and another to review it locally.
 - [ ] Exercise the private Docker engine with a small Compose test service and a loopback-only forwarded port.
