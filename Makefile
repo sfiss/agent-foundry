@@ -7,6 +7,7 @@ check: lint test
 
 lint:
 	test/lint
+	test/doc-links
 
 # Runs the tests under bash 3.2, then on Debian with a real Secret Service, in Docker.
 # On macOS, `bats test` also works.

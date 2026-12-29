@@ -1,6 +1,10 @@
 #!/bin/sh
-# Lint shell scripts when a commit changes one.
+# Lint shell scripts and check Markdown links when a commit changes them.
 set -eu
-changed=$(git diff --cached --name-only --diff-filter=ACMR -- bin .githooks test)
-[ -n "$changed" ] || exit 0
-exec test/lint
+if [ -n "$(git diff --cached --name-only --diff-filter=ACMR -- bin .githooks test)" ]; then
+    test/lint
+fi
+# A deleted or renamed document can break links elsewhere.
+if [ -n "$(git diff --cached --name-only --diff-filter=ACMRD -- '*.md')" ]; then
+    test/doc-links
+fi

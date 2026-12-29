@@ -21,7 +21,7 @@
 - [ ] Add the GitHub ruleset that blocks force pushes and deletion of `main`. See [GitHub enforcement](contributing.md#github-enforcement).
 - [x] Add local ShellCheck and bash 3.2 `af` tests, with linting enforced by a pre-commit hook. See [contributing](contributing.md#tests-and-linting).
 - [x] Add GitHub Actions checks for scripts on GitHub-hosted Linux and macOS runners. See [workflow](contributing.md#workflow).
-- [ ] Add a documentation check, such as relative link validation.
+- [x] Add a documentation check for relative links and anchors. See [tests and linting](contributing.md#tests-and-linting).
 
 ## 3. Capture the working setup in Git
 

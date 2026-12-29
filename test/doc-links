@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Check relative links and their anchors in the repository's tracked Markdown files.
+
+Prints <file>:<line>: <target> for each broken link and exits 1 if there is any.
+Anchors follow GitHub's heading slugs. Links in fenced code and inline code are ignored.
+"""
+import os
+import re
+import subprocess
+import sys
+
+LINK = re.compile(r'\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)')
+SCHEME = re.compile(r'^[A-Za-z][A-Za-z0-9+.-]*:')
+FENCE = re.compile(r'^\s*(```|~~~)')
+HEADING = re.compile(r'^#{1,6}\s+(.*?)\s*#*\s*$')
+CODE = re.compile(r'`[^`]*`')
+
+
+def lines_outside_fences(path):
+    fenced = False
+    with open(path, encoding='utf-8') as handle:
+        for number, line in enumerate(handle, 1):
+            if FENCE.match(line):
+                fenced = not fenced
+            elif not fenced:
+                yield number, line
+
+
+def slug(heading):
+    text = re.sub(r'[^\w\- ]', '', heading.replace('`', '').lower())
+    return text.replace(' ', '-')
+
+
+anchor_cache = {}
+
+
+def anchors(path):
+    if path not in anchor_cache:
+        counts, found = {}, set()
+        for _, line in lines_outside_fences(path):
+            match = HEADING.match(line)
+            if match:
+                base = slug(match.group(1))
+                count = counts.get(base, 0)
+                counts[base] = count + 1
+                found.add(base if count == 0 else '%s-%d' % (base, count))
+        anchor_cache[path] = found
+    return anchor_cache[path]
+
+
+def broken(source, target):
+    path, _, anchor = target.partition('#')
+    resolved = os.path.normpath(os.path.join(os.path.dirname(source), path)) if path else source
+    if not os.path.exists(resolved):
+        return True
+    return bool(anchor) and resolved.endswith('.md') and anchor not in anchors(resolved)
+
+
+def main():
+    root = subprocess.check_output(['git', 'rev-parse', '--show-toplevel'], text=True).strip()
+    os.chdir(root)
+    files = subprocess.check_output(['git', 'ls-files', '-z', '--', '*.md'], text=True).split('\0')
+    failures = 0
+    for source in filter(None, files):
+        for number, line in lines_outside_fences(source):
+            for target in LINK.findall(CODE.sub('', line)):
+                if SCHEME.match(target) or target.startswith('<'):
+                    continue
+                if broken(source, target):
+                    print('%s:%d: %s' % (source, number, target))
+                    failures += 1
+    return 1 if failures else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
