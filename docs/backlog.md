@@ -31,12 +31,12 @@ Keep SBX provisioning in `af` on the host machine, separate from the orchestrati
 
 | Option | How it works | Trade-offs |
 |---|---|---|
-| **Control daemon on the host machine (preferred)** | A Paseo daemon on the host machine runs no agents (a required hook refuses every launch) and adds a plugin that calls `af`. It saves each sandbox's daemon as a connected host over `ssh://<sandbox>.sbx`. Phone and browser connect only to it, through the relay or Tailscale. | One entry point; host machine → sandbox is a single permitted hop, and sandboxes still cannot reach each other or the host machine. Depends on refusing launches reliably. |
+| **Control daemon on the host machine (preferred)** | A Paseo daemon on the host machine runs no agents (providers switched off, and a required hook refuses every launch) and adds a plugin that calls `af`. It saves each sandbox's daemon as a connected host over `ssh://<sandbox>.sbx`. Phone and browser connect only to it, through the relay or Tailscale. | One entry point; host machine → sandbox is a single permitted hop, and sandboxes still cannot reach each other or the host machine. Depends on refusing launches reliably. |
 | Interface in a sandbox, bridged to the host machine | The UI runs in the orchestrator environment and asks a narrow host-side service to run `af`. | Keeps Paseo off the host machine, but adds a channel from a sandbox to the host machine that SBX deliberately blocks. Probably not worth it. |
 | Paseo Desktop on the host machine | Desktop's local daemon acts as the control daemon. | Simplest; the same launch refusal is needed, since Desktop always starts that daemon. |
 
 Open questions:
-- Can a client browse workspaces and sessions on a connected host, or do connected hosts serve only agents, the CLI and plugins?
+- ~~Can a client browse workspaces and sessions on a connected host?~~ Yes, as a routed host; confirmed from source, checked at runtime in the [PoC](paseo.spec.md#4-implementation-plan).
 - Can a required `agent.open.before` hook refuse every agent launch, including after crashes and plugin failures?
 - How does a phone authenticate to the control daemon, and what may it do there?
 
@@ -44,7 +44,7 @@ Open questions:
 
 Let agents in one project's sandbox communicate with agents in another project's sandbox. Until then, the host machine copies Markdown handoffs between persistent directories.
 
-With Paseo, the mechanism would be [connected hosts](paseo.spec.md#registration): daemon A saves daemon B with `paseo host add`, and A's agents pass B's `serverId` to `create_agent` or `send_agent_prompt`. The [PoC](paseo.spec.md) registers none, so this reverses a deliberate isolation decision.
+With Paseo, the mechanism would be [connected hosts](paseo.spec.md#registration): daemon A saves daemon B with `paseo host add`, and A's agents pass B's `serverId` to `create_agent` or `send_agent_prompt`. The [PoC](paseo.spec.md) registers none between sandboxes, only from the control daemon to each sandbox, so this reverses a deliberate isolation decision.
 
 | Constraint | Consequence |
 |---|---|
@@ -76,7 +76,7 @@ Package processes that agents repeat as skills, so each run follows the same ste
 
 | Skill | Captures |
 |---|---|
-| Handover | Write a dated Markdown file to the persistent directory with completed work, current state, the next step and future steps. Check claims against Git, and list uncommitted and untested work. |
+| Handover | Write a dated Markdown file to the persistent directory with completed work, current state, the next step and future steps. Check claims against Git, and list uncommitted and untested work. First document the format and location in the [agent workflow](usage.md#agent-workflow): required sections, links to the specs a task needs, open decisions, environment facts and constraints. Then turn it into the skill. |
 | Review | Run the checks, reproduce suspected bugs with the test stand-ins and rank findings by impact. Report before changing code. Then fix them using the [testing rules](../AGENTS.md#testing). |
 | Retro | Review the session for wrong assumptions, wasted tool calls and slow progress. Propose changes to `AGENTS.md`, docs, checks or skills, and apply only the approved ones. |
 
