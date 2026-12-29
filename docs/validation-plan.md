@@ -43,7 +43,7 @@ The restructured `af` on `fix/af-review` (`3c659f7`) was then exercised with rea
 
 - [ ] Make a real change to AgentFoundry’s setup inside the sandbox.
 - [x] A second agent reviews the local commit and Markdown handoff in another worktree without a remote push.
-- [ ] Start the Compose test service on the private engine and reach it through the forwarded port.
+- [x] Start the Compose test service on the private engine and reach it through the forwarded port.
 - [ ] Restart the sandbox. Confirm working files persist and resume the documented sessions.
 - [x] GitHub Actions checks each push to `main` independently on GitHub-hosted runners.
 

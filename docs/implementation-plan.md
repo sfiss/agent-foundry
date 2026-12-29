@@ -15,7 +15,7 @@
 ## 2. Build the daily workflow inside AgentFoundry
 
 - [x] Set up per-task Git worktrees and shared Markdown handoffs. Use one session to implement a setup improvement and another to review it locally. See [agent workflow](usage.md#agent-workflow).
-- [ ] Exercise the private Docker engine with a small Compose test service and a loopback-only forwarded port.
+- [x] Exercise the private Docker engine with a small Compose test service and a loopback-only forwarded port. See [run project services](usage.md#run-project-services).
 - [x] Add a local Conventional Commits hook and a GitHub Actions check for new commits.
 - [ ] Add the GitHub ruleset that blocks force pushes and deletion of `main`. See [GitHub enforcement](contributing.md#github-enforcement).
 - [x] Add local ShellCheck and bash 3.2 `af` tests, with linting enforced by a pre-commit hook. See [contributing](contributing.md#tests-and-linting).
