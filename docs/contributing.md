@@ -22,7 +22,7 @@ Fix a failing run on `main` before pushing other work.
 | `make test` | The [`af` tests](../test/af.bats) and [link check tests](../test/doc-links.bats) under bash 3.2, the version macOS ships, then on Debian with a real Secret Service, including [its own tests](../test/secret-service.bats). | Docker |
 | `make check` | Both. | Docker |
 
-The tests replace `sbx` and `ssh` with [stand-ins](../test/stubs/), so they need no sandbox. Tests of the GitHub token replace `uname`, `security` and `secret-tool` with [secret store stand-ins](../test/stubs-secrets/). On macOS, `bats test` runs them with the system bash, jq, Git and Python 3. Real SBX behavior stays in the [validation plan](validation-plan.md).
+The tests replace `sbx` and `ssh` with [stand-ins](../test/stubs/), so they need no sandbox. Tests of the GitHub token replace `uname`, `security` and `secret-tool` with [secret store stand-ins](../test/stubs-secrets/). Paseo tests use a [`paseo` stand-in](../test/stubs-paseo/paseo) or remove any `paseo` from PATH, so a real Paseo daemon is never changed. On macOS, `bats test` runs them with the system bash, jq, Git and Python 3. Real SBX behavior stays in the [validation plan](validation-plan.md).
 
 Confirm that each new test fails without the change it covers. In Bats tests, end each `[[ ]]`, `(( ))` or `! command` check with `|| false`. Bash 3.2 ignores the first two when they fail before the last line of a test, and every bash version ignores the third. `make lint` rejects checks that omit it. [Bats gotchas](https://bats-core.readthedocs.io/en/stable/gotchas.html)
 

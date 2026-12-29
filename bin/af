@@ -576,15 +576,34 @@ write_exports() {
         rm -f "$new"' || fail "Cannot write agent data exports in $sandbox."
 }
 
-# print_summary <root> <selection> <has_data_mount> <github>
+# Save the sandbox's daemon as a connected host of the host's Paseo daemon, once.
+# Paseo keeps a repeated add as another registration. Prints the summary line.
+register_paseo_host() {
+    local connection="ssh://$sandbox.sbx" hosts
+    local command="paseo host add $connection --label $sandbox"
+    if ! command -v paseo >/dev/null; then
+        printf 'Register with: %s' "$command"
+    elif ! hosts=$(paseo host ls --json 2>/dev/null); then
+        printf 'Cannot reach the local Paseo daemon. Register with: %s' "$command"
+    elif jq -e --arg label "$sandbox" --arg target "$connection " \
+        'any(.[]; .label == $label or ((.targetDescription // "") | startswith($target)))' \
+        <<< "$hosts" >/dev/null 2>&1 ||
+        paseo host add "$connection" --label "$sandbox" >/dev/null 2>&1; then
+        printf 'Registered %s on the local Paseo daemon.' "$sandbox"
+    else
+        printf 'Cannot register on the local Paseo daemon. Register with: %s' "$command"
+    fi
+}
+
+# print_summary <root> <selection> <has_data_mount> <github> <paseo>
 print_summary() {
-    local root=$1 selection=$2 has_data_mount=$3 github=$4
+    local root=$1 selection=$2 has_data_mount=$3 github=$4 paseo=$5
     printf '\nConnect:    env -u SSH_AUTH_SOCK ssh -a %s.sbx\n' "$sandbox"
     printf 'Workdir:    %s\n' "$root/${project}_workdir"
     printf 'Persistent: %s\n' "$root/${project}_persistentdir"
     if [[ $has_data_mount == true ]]; then printf 'Data:       %s\n' "$root/${project}_data"; fi
     printf 'With:       %s\n' "$selection"
-    if has_tool "$selection" paseo; then printf 'Paseo:      paseo host add ssh://%s.sbx\n' "$sandbox"; fi
+    if [[ -n $paseo ]]; then printf 'Paseo:      %s\n' "$paseo"; fi
     printf 'GitHub:     %s\n' "$github"
 }
 
@@ -610,7 +629,7 @@ run_login() {
 
 main() {
     local exists=false has_record=false has_data_mount=true
-    local tools='' root=$workspace inspection mounts github
+    local tools='' root=$workspace inspection mounts github paseo
 
     parse_args "$@"
     if [[ $store_token == true ]]; then
@@ -678,8 +697,10 @@ main() {
 
     # A failure in the substitution still exits af through set -e.
     github=$(apply_token "$tools")
+    paseo=''
+    if [[ $has_record == true ]] && has_tool "$tools" paseo; then paseo=$(register_paseo_host); fi
     if [[ $has_record == true ]]; then tools=${tools:-none}; else tools=unrecorded; fi
-    print_summary "$root" "$tools" "$has_data_mount" "$github"
+    print_summary "$root" "$tools" "$has_data_mount" "$github" "$paseo"
 
     if [[ -n $login_agent ]]; then
         release_lock

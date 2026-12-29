@@ -2,7 +2,7 @@
 
 ## Host setup
 
-The host runs Docker SBX, Git, OpenSSH and jq. The sandbox runs the agents. The tested host is Apple silicon macOS with SBX v0.57.0. `af` also runs on Linux, which is untested with real SBX.
+The host runs Docker SBX, Git, OpenSSH and jq, plus Paseo for [`--with paseo`](#paseo). The sandbox runs the agents. The tested host is Apple silicon macOS with SBX v0.57.0. `af` also runs on Linux, which is untested with real SBX.
 
 macOS 15 and later include jq. On Linux, install Git, OpenSSH and jq with the package manager and follow the SBX install guide below.
 
@@ -17,6 +17,12 @@ sbx setup ssh
 ```
 
 Follow the browser sign-in if prompted. For SSH cleanup, `sbx setup ssh remove` removes the SBX-managed SSH configuration. See the [SBX install guide](https://docs.docker.com/sandboxes-cli/install/) and [SSH setup](https://docs.docker.com/sandboxes-cli/integrations/).
+
+### Paseo
+
+Optional, for `--with paseo`. Install [Paseo Desktop](https://paseo.sh/) and its `paseo` command, at the version the [kit](../kits/foundry-paseo/package.json) pins (0.23.0). Check it with `paseo --version`. Its daemon is the control daemon that reaches each sandbox's daemon over `sbx setup ssh`. See the [Paseo spec](paseo.spec.md).
+
+When `paseo` is on PATH, `af` registers each sandbox created with `--with paseo` as a connected host of the local daemon, once. Otherwise, and when the daemon is not running, it prints the `paseo host add` command.
 
 ### Add `af` to PATH
 
@@ -67,7 +73,7 @@ AgentFoundry is opinionated: `af` installs only its bundled kits. Select them wi
 |---|---|---|
 | `claude` | [foundry-claude](../kits/foundry-claude/foundry-claude.yaml) | The native Claude Code CLI. |
 | `codex` | [foundry-codex](../kits/foundry-codex/foundry-codex.yaml) | The complete Codex package. |
-| `paseo` | [foundry-paseo](../kits/foundry-paseo/foundry-paseo.yaml) | The pinned Paseo CLI and a daemon on `127.0.0.1:6767`, started at boot, with its state in the data directory. See the [Paseo spec](paseo.spec.md). |
+| `paseo` | [foundry-paseo](../kits/foundry-paseo/foundry-paseo.yaml) | The pinned Paseo CLI and a daemon on `127.0.0.1:6767`, started at boot, with its state in the data directory. `af` registers it with the host's [Paseo](#paseo). |
 | `vscode` | [foundry-vscode](../kits/foundry-vscode/foundry-vscode.dockerfile) | The linker cache that VS Code Server's prerequisite check requires; the base image omits it. |
 
 To create a sandbox with both agents and VS Code support, run this from the parent directory of the AgentFoundry checkout:

@@ -39,6 +39,27 @@ platform() {
     export PATH="$BATS_TEST_TMPDIR/platform:$repo/test/stubs-secrets:$PATH"
 }
 
+# Put a stand-in for the host's Paseo CLI on PATH.
+with_paseo() {
+    export PATH="$repo/test/stubs-paseo:$PATH"
+}
+
+# Drop every PATH entry that holds a paseo command, such as one installed by Paseo Desktop.
+without_paseo() {
+    local dir rest=$PATH out=''
+    while [[ -n $rest ]]; do
+        dir=${rest%%:*}
+        if [[ $rest == *:* ]]; then rest=${rest#*:}; else rest=''; fi
+        if [[ ! -x $dir/paseo ]]; then out="$out${out:+:}$dir"; fi
+    done
+    export PATH=$out
+}
+
+paseo_hosts() {
+    python3 -c 'import json, sys; print(" ".join(h["label"] for h in json.load(open(sys.argv[1]))))' \
+        "$AFT_STATE/paseo-hosts.json"
+}
+
 origin() {
     git -C "$launch/proj" remote add origin "$1"
 }
@@ -132,10 +153,11 @@ export CODEX_HOME=$workspace/proj_data/.codex
 }
 
 @test "paseo starts its daemon for this project and points SSH sessions at it" {
+    without_paseo
     af --mode collaboration --with paseo,claude ./proj
     [ "$status" -eq 0 ]
     [[ $output == *"With:       claude,paseo"* ]] || false
-    [[ $output == *"Paseo:      paseo host add ssh://proj-collab.sbx"* ]] || false
+    [[ $output == *"Paseo:      Register with: paseo host add ssh://proj-collab.sbx --label proj-collab"* ]] || false
     [ "$(sandbox_field proj-collab kits)" = "['foundry-mounts', 'foundry-claude', 'foundry-paseo']" ]
     run sandbox_field proj-collab kit_args
     [[ $output == *"'foundry-paseo.project=proj'"* ]] || false
@@ -145,6 +167,28 @@ export CODEX_HOME=$workspace/proj_data/.codex
 export CLAUDE_CONFIG_DIR=$workspace/proj_data/.claude
 export PASEO_HOME=$workspace/proj_data/.paseo
 # <<< agent-foundry <<<" ]
+}
+
+@test "paseo registers the sandbox on the host's Paseo daemon once" {
+    with_paseo
+    af --mode collaboration --with paseo ./proj
+    [ "$status" -eq 0 ]
+    [[ $output == *"Paseo:      Registered proj-collab on the local Paseo daemon."* ]] || false
+    grep -qx 'paseo host add ssh://proj-collab.sbx --label proj-collab' "$AFT_STATE/calls"
+    af --mode collaboration ./proj
+    [ "$status" -eq 0 ]
+    [[ $output == *"Paseo:      Registered proj-collab on the local Paseo daemon."* ]] || false
+    [ "$(paseo_hosts)" = "proj-collab" ]
+}
+
+@test "a sandbox without paseo is not registered, and a stopped daemon does not fail af" {
+    with_paseo
+    af --mode collaboration --with claude ./proj
+    [ "$status" -eq 0 ]
+    [ "$(grep -c '^paseo' "$AFT_STATE/calls")" -eq 0 ]
+    AFT_PASEO_DOWN=1 af --mode collaboration --recreate --with paseo ./proj
+    [ "$status" -eq 0 ]
+    [[ $output == *"Paseo:      Cannot reach the local Paseo daemon. Register with: paseo host add ssh://proj-collab.sbx --label proj-collab"* ]] || false
 }
 
 @test "delegation is the default and seeds a managed workdir" {

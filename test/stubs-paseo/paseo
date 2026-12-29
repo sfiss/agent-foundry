@@ -1,0 +1,27 @@
+#!/usr/bin/env python3
+"""Stand-in for the host's Paseo CLI. Keeps the daemon's connected hosts in $AFT_STATE.
+Set AFT_PASEO_DOWN to act as if no daemon is running."""
+import json
+import os
+import sys
+
+state = os.environ["AFT_STATE"]
+args = sys.argv[1:]
+with open(os.path.join(state, "calls"), "a") as log:
+    log.write("paseo " + " ".join(args) + "\n")
+if os.environ.get("AFT_PASEO_DOWN"):
+    sys.exit("paseo stub: daemon is not running")
+
+path = os.path.join(state, "paseo-hosts.json")
+hosts = json.load(open(path)) if os.path.exists(path) else []
+
+if args == ["host", "ls", "--json"]:
+    print(json.dumps(hosts))
+elif args[:2] == ["host", "add"] and len(args) == 5 and args[3] == "--label":
+    # Like Paseo, a repeated add creates another registration.
+    hosts.append({"registrationId": "hst_%d" % len(hosts), "label": args[4],
+                  "targetDescription": args[2] + " (daemon port 6767)"})
+    with open(path, "w") as f:
+        json.dump(hosts, f)
+else:
+    sys.exit("paseo stub: unsupported command: " + " ".join(args))

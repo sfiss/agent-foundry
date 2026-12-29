@@ -13,7 +13,7 @@
 The PoC proves this [target architecture](#target-architecture) end to end, in three milestones:
 
 1. **Sandbox daemon:** `af --with paseo` creates a sandbox whose daemon starts at boot and keeps its state on the host mounts.
-2. **Control daemon:** a daemon on the host machine that refuses every agent launch. A person registers a sandbox with `paseo host add ssh://<sandbox>.sbx`. A client connected only to the control daemon runs Claude Code and Codex sessions in that sandbox, in worktrees, and they survive disconnects and `--recreate`.
+2. **Control daemon:** a daemon on the host machine that refuses every agent launch. `af` registers each sandbox with `paseo host add ssh://<sandbox>.sbx`. A client connected only to the control daemon runs Claude Code and Codex sessions in that sandbox, in worktrees, and they survive disconnects and `--recreate`.
 3. **`af` plugin:** the control daemon creates a sandbox through `af` and registers it.
 
 **Non-goals for the PoC:** remote and delegation modes, personas, cross-sandbox delegation, phone access, Paseo Hub, and listing or removing sandboxes from the plugin.
@@ -140,9 +140,9 @@ Paseo has two kinds of saved connection. The PoC uses both, each once per role.
 |---|---|---|
 | What | A client's saved connection to a daemon | A link from one daemon to another |
 | Stored in | The client: browser, desktop app or phone | The daemon's `$PASEO_HOME/hosts.json` |
-| Added with | Client: **Add host**, or opening a daemon's own web UI | `paseo host add` on the control daemon |
+| Added with | Client: **Add host**, or opening a daemon's own web UI | `paseo host add` on the control daemon; the app has no screen for it |
 | Purpose | A person reaches the control daemon | The control daemon reaches a sandbox daemon |
-| PoC | ✓ One: the control daemon | ✓ Control daemon → each sandbox daemon: by hand in milestone 2, by the plugin in milestone 3 |
+| PoC | ✓ One: the control daemon | ✓ Control daemon → each sandbox daemon: `af` adds it when the host has the `paseo` CLI |
 | Target | ✓ One: the control daemon, also from the phone | ✓ Same. Never between sandboxes. |
 
 ### Client
@@ -183,8 +183,8 @@ Provisioning stays in `af`, on the host machine, because only the host machine c
 
 | Stage | How sandboxes are created | Change |
 |---|---|---|
-| 1. By hand (milestones 1–2) | A person runs `af`, then the `paseo host add` command the summary prints | `--with paseo` |
-| 2. Plugin creates (milestone 3) | An RPC of the `af` plugin runs `af <path> --with paseo` and registers the new sandbox's daemon as a connected host | Plugin; `af` output the plugin can parse |
+| 1. By hand (milestones 1–2) | A person runs `af`, which registers the sandbox's daemon as a connected host when the host has the `paseo` CLI | `--with paseo` |
+| 2. Plugin creates (milestone 3) | An RPC of the `af` plugin runs `af <path> --with paseo`, which registers the new sandbox | Plugin |
 | 3. Full machine interface (after the PoC) | `af ls`, `af status`, `af up`, `af rm`, each with `--json`, behind a "Sandboxes" screen. Removing a sandbox also removes its connected host. | New subcommands |
 
 **Rejected topology:** one daemon on the host machine wrapping each agent launch into a sandbox with a launch wrap such as `sbx exec`. The daemon's terminals, Git operations and worktrees would then run on the host machine, and one daemon would span trust domains.
@@ -195,7 +195,7 @@ flowchart TD
     Plugin["af plugin on the control daemon (stages 2–3)"] -->|"af …"| af
     af --> SBX
     SBX --> Sandboxes
-    Plugin -->|"paseo host add"| Control["Control daemon hosts.json"]
+    af -->|"paseo host add"| Control["Control daemon hosts.json"]
     Control -.->|"no agent launches"| X(("✗"))
 ```
 
@@ -255,8 +255,8 @@ kits/foundry-paseo/
 
 - Add `--with paseo` to select `foundry-paseo`, passing `project` and `sandbox` as kit arguments.
 - Export `PASEO_HOME=<data>/.paseo` in `/etc/sandbox-persistent.sh`, so the CLI in SSH sessions reaches the daemon. Paseo creates its home and the worktree root itself.
-- Add a `Paseo:` line to the summary with the registration command: `paseo host add ssh://<sandbox>.sbx`.
-- Give the plugin output it can parse for milestone 3, at least the sandbox name and SSH host of the sandbox just created.
+- Register the sandbox as a connected host when the host has the `paseo` CLI: `paseo host add ssh://<sandbox>.sbx --label <sandbox>`, skipped when `paseo host ls` already has that label or target, because a repeated add creates another registration. Otherwise, or when the daemon is not running, print the command on the `Paseo:` line.
+- Give the plugin output it can parse in milestone 3, if it needs more than the registration.
 - Keep the `/etc/sandbox-persistent.sh` block for shells and SSH sessions. The kit's hook does not depend on it.
 
 ## 4. Implementation plan
@@ -273,14 +273,15 @@ kits/foundry-paseo/
 **Milestone 2: control daemon**
 
 - [ ] **Runtime.** Decide the control daemon runtime, then install the same Paseo version as the kit on the host machine.
-- [ ] **Routing.** Register the throwaway sandbox with `paseo host add ssh://<sandbox>.sbx`. Confirm the client shows it as a routed host with its workspaces and sessions. This is the first check: if it fails, stop and rethink the client.
+- [ ] **Routing.** Register the throwaway sandbox: rerun `af` with the `paseo` CLI installed, or run `paseo host add ssh://<sandbox>.sbx --label <sandbox>`. Confirm the client shows it as a routed host with its workspaces and sessions. This is the first check: if it fails, stop and rethink the client.
 - [ ] **Refusal.** Switch off every provider. Add the `af` plugin with only the refusal hook, marked required. Confirm no agent starts on the control daemon, and that agents still start on the routed host.
 - [ ] **Sessions.** From the client, add the workdir as a project on the routed host. Start a Claude Code session and a Codex session. Create a worktree workspace and run a session there.
 - [ ] **Persistence.** Close and reopen the client. Restart the sandbox daemon, then the control daemon. Recreate the sandbox. Check sessions and worktrees each time.
 
 **Milestone 3: `af` plugin**
 
-- [ ] **Create.** Add a plugin RPC that runs `af <path> --with paseo` for a throwaway project and registers the new sandbox. The new sandbox appears in the client without manual steps.
+- [x] **Register.** `af` registers a sandbox created `--with paseo` on the control daemon when the host has the `paseo` CLI.
+- [ ] **Create.** Add a plugin RPC that runs `af <path> --with paseo` for a throwaway project. `af` registers it, so the new sandbox appears in the client without manual steps.
 
 **Wrap-up**
 
