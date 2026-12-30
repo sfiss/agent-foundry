@@ -236,9 +236,10 @@ kits/foundry-paseo/
   - Both layers refuse on their own, checked against a 0.23.0 daemon: `Provider 'claude' is disabled`, and `Plugin af agent.open.before failed` for a new agent and for reopening an existing one. Paseo still creates the workspace before refusing.
   - 0.23.0 takes dynamic keys only as a whole object (`paseo daemon config set agents.providers '<json>'`) and has no `plugin install --require`; `paseo plugin require af` follows the install.
   - The plugin's `requirements.paseo` is exactly the kit's version. After a Paseo update the required plugin no longer loads and the daemon refuses to start, which enforces matching versions.
+- **Setup:** `af setup paseo` applies both refusal layers, installs or reloads the plugin from the checkout, marks it required, and writes the plugin's config. The app's settings screens play no part. It checks the running daemon, its version and an existing plugin's source first.
 - **Connected hosts:** one per sandbox, `ssh://<sandbox>.sbx`, which relies on `sbx setup ssh` on the host machine.
 - **Plugin:** our `af` plugin carries the refusal hook from milestone 2 and the provisioning from milestone 3, versioned in this repository and typechecked by `make check`.
-  - Host settings: the `af` path, the launch directory `af` runs in, and the PATH it gets, since Paseo Desktop starts with a minimal one.
+  - Config: `af.json` in the plugin's data directory, `<PASEO_HOME>/plugin-data/af`, with the `af` path, the launch directory `af` runs in, and the PATH it gets, since Paseo Desktop starts with a minimal one. 0.23.0's CLI cannot write plugin settings, so `af` writes this file and the plugin reads it at every create.
   - `sandbox.create` starts `af --mode <mode> --with <tools>,paseo <project>` as a background job and returns its ID. `sandbox.jobs.list` lists jobs; the `sandbox.job.watch` subscription replays a job's output, streams it live and closes when `af` exits. Subscriptions do not replay missed events, so the plugin keeps each job's output, capped at 512 KiB, in memory.
   - Every RPC needs `daemon.manage`, the owner's permission. Who may create sandboxes from a remote client is outside the PoC.
 

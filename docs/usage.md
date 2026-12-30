@@ -24,27 +24,21 @@ Optional, for `--with paseo`. Install [Paseo Desktop](https://paseo.sh/) and its
 
 When `paseo` is on PATH, `af` registers each sandbox created with `--with paseo` as a connected host of the local daemon, once. Otherwise, and when the daemon is not running, it prints the `paseo host add` command.
 
-Agents start only in sandboxes, so the local daemon must refuse every launch. With Paseo Desktop open, run this once from the root of the AgentFoundry checkout:
+With Paseo Desktop open, run this once from the directory where `af` should create `af-mounts/`, in a shell whose PATH reaches `sbx`, `jq`, `git` and `paseo`:
 
 ```sh
-paseo daemon config set agents.providers \
-  "$(paseo provider ls --json | jq -c 'map({key: .provider, value: {enabled: false}}) | from_entries')"
-paseo daemon config set pluginsEnabled true
-paseo plugin install "$(pwd -P)/paseo-plugin"
-paseo plugin require af
+af setup paseo
 ```
 
-The first command switches off every provider and replaces any other provider settings. The [`af` plugin](../paseo-plugin/) refuses every launch, including providers a Paseo update adds. As a required plugin, the daemon does not start without it. It runs from the checkout and accepts only the Paseo version the kit pins, so update Paseo and the kit together. Check the result with `paseo provider ls` and `paseo plugin ls`. After pulling changes to the plugin, run `paseo plugin reload af`.
+It turns the local daemon into the control daemon, which runs no agents:
 
-To create sandboxes from the app, set the plugin's settings under **Settings → Plugins → AgentFoundry**:
+- **Providers:** every provider is switched off, replacing any other provider settings.
+- **Plugin:** installs the [`af` plugin](../paseo-plugin/) from this checkout and marks it required, so the daemon does not start without it. The plugin refuses every launch, including providers a Paseo update adds. It accepts only the Paseo version the kit pins, so update Paseo and the kit together.
+- **Sandbox creation:** records `af`'s path, the current directory and the current PATH for the plugin. Paseo Desktop starts with a minimal PATH, so the plugin uses this one.
 
-| Setting | Value |
-|---|---|
-| af path | Absolute path to `bin/af` in this checkout. |
-| Launch directory | Where `af` runs and creates `af-mounts/`. Relative project paths start here. |
-| PATH for af | A PATH that reaches `sbx`, `jq`, `git` and `paseo`, including `~/.local/bin` written out in full. Paseo Desktop starts with a minimal one. Find each folder with `dirname "$(command -v sbx)"` and so on. |
+`af setup paseo` checks the daemon, its version and any installed `af` plugin before changing anything. Run it again after pulling plugin changes, which reloads the plugin, or to change the directory or PATH. Check the result with `paseo provider ls` and `paseo plugin ls`.
 
-Then open **Sandboxes** in the sidebar, enter a project directory, choose the mode and tools, and select **Create**. The plugin runs `af --with paseo` with the chosen tools, streams its output, and `af` registers the new sandbox, which then appears as a host. A run continues when you leave the screen, and **Runs** shows its output again. Quitting Paseo Desktop stops its daemon and can interrupt a running `af`; run the same create again. A plugin reload or daemon restart forgets past runs, not their sandboxes.
+To create a sandbox, open **Sandboxes** in the Paseo sidebar, enter a project directory, choose the mode and tools, and select **Create**. The plugin runs `af --with paseo` with the chosen tools and streams its output. `af` registers the new sandbox, which then appears as a host. A run continues when you leave the screen, and **Runs** shows its output again. Quitting Paseo Desktop stops its daemon and can interrupt a running `af`; run the same create again. A plugin reload or daemon restart forgets past runs, not their sandboxes.
 
 ### Add `af` to PATH
 

@@ -1,17 +1,22 @@
-import { defineRpc, defineSettings, defineSubscription } from "@getpaseo/plugin";
+import { defineRpc, defineSubscription } from "@getpaseo/plugin";
 import { z } from "zod";
 
-// How the control daemon runs af. GUI apps start with a minimal PATH, so af, sbx, jq and paseo
-// need an explicit one.
-export const afSettings = defineSettings({
-  id: "af",
-  scope: "host",
-  version: 1,
-  schema: z.object({
-    afPath: z.string().trim().default(""),
-    launchDir: z.string().trim().default(""),
-    path: z.string().trim().default(""),
-  }),
+// How the control daemon runs af, written by `af setup paseo` to af.json in the plugin's data
+// directory. GUI apps start with a minimal PATH, so it records the PATH af was set up with.
+export const afConfig = z.object({
+  afPath: z.string(),
+  launchDir: z.string(),
+  path: z.string(),
+});
+export type AfConfig = z.infer<typeof afConfig>;
+
+export const readConfig = defineRpc({
+  name: "sandbox.config",
+  input: z.object({}),
+  output: z.discriminatedUnion("status", [
+    z.object({ status: z.literal("ready"), afPath: z.string(), launchDir: z.string() }),
+    z.object({ status: z.literal("missing"), error: z.string() }),
+  ]),
 });
 
 export const modes = ["collaboration", "delegation"] as const;

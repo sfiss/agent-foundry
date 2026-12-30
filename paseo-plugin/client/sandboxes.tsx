@@ -13,7 +13,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
-import { createSandbox, listJobs, modes, tools, watchJob, type JobSummary } from "../shared/sandboxes";
+import { createSandbox, listJobs, modes, readConfig, tools, watchJob, type JobSummary } from "../shared/sandboxes";
 
 type Mode = (typeof modes)[number];
 type Tool = (typeof tools)[number];
@@ -25,11 +25,13 @@ export function SandboxesScreen({ theme, layout }: PluginScreenProps) {
   const queryClient = useQueryClient();
   const create = useRpc(createSandbox);
   const list = useRpc(listJobs);
+  const read = useRpc(readConfig);
   const [project, setProject] = useState("");
   const [mode, setMode] = useState<Mode>("collaboration");
   const [selected, setSelected] = useState<Tool[]>(["claude", "codex"]);
   const [jobId, setJobId] = useState<string>();
 
+  const config = useQuery({ queryKey: ["af", "config"], queryFn: () => read({}), refetchInterval: 10000 });
   const jobs = useQuery({ queryKey: ["af", "jobs"], queryFn: () => list({}), refetchInterval: 5000 });
   const start = useMutation({
     mutationFn: create,
@@ -46,9 +48,13 @@ export function SandboxesScreen({ theme, layout }: PluginScreenProps) {
     <ScrollView style={{ flex: 1, backgroundColor: theme.colors.surface0 }} contentContainerStyle={{ padding: layout.compact ? 16 : 24, gap: 24 }}>
       <SettingsSection title="New sandbox">
         <SettingsCard>
+          <SettingsRow
+            label={config.data?.status === "ready" ? `af runs in ${config.data.launchDir}` : "af is not set up"}
+            hint={config.data?.status === "ready" ? config.data.afPath : config.data?.error ?? config.error?.message}
+          />
           <SettingsInput
             label="Project directory"
-            hint="On this host. Relative paths start at the launch directory from the plugin settings."
+            hint="On this host. Relative paths start where af runs."
             placeholder="my-project"
             onChangeText={setProject}
           />
@@ -65,7 +71,7 @@ export function SandboxesScreen({ theme, layout }: PluginScreenProps) {
             label="Run af with paseo"
             error={start.error?.message}
             actionLabel={start.isPending ? "Starting…" : "Create"}
-            disabled={start.isPending || !project.trim()}
+            disabled={start.isPending || !project.trim() || config.data?.status !== "ready"}
             onPress={() => start.mutate({ project, mode, tools: tools.filter((t) => selected.includes(t)) })}
           />
         </SettingsCard>

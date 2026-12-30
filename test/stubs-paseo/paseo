@@ -1,19 +1,44 @@
 #!/usr/bin/env python3
-"""Stand-in for the host's Paseo CLI. Keeps the daemon's connected hosts in $AFT_STATE.
-Set AFT_PASEO_DOWN to act as if no daemon is running."""
+"""Stand-in for the host's Paseo CLI. Keeps the daemon's connected hosts, config and plugins in
+$AFT_STATE, with its home in $AFT_STATE/paseo-home. Set AFT_PASEO_DOWN to act as if no daemon is
+running, and AFT_PASEO_VERSION to change its version from 0.23.0."""
 import json
 import os
 import sys
 
 state = os.environ["AFT_STATE"]
 args = sys.argv[1:]
+version = os.environ.get("AFT_PASEO_VERSION", "0.23.0")
+home = os.path.join(state, "paseo-home")
 with open(os.path.join(state, "calls"), "a") as log:
     log.write("paseo " + " ".join(args) + "\n")
+
+
+def load(name, default):
+    path = os.path.join(state, name)
+    return json.load(open(path)) if os.path.exists(path) else default
+
+
+def save(name, value):
+    with open(os.path.join(state, name), "w") as f:
+        json.dump(value, f)
+
+
+if args == ["--version"]:
+    print(version)
+    sys.exit()
+if args == ["daemon", "status", "--json"]:
+    # Like Paseo, status succeeds without a daemon.
+    running = not os.environ.get("AFT_PASEO_DOWN")
+    print(json.dumps({"home": home, "localDaemon": "running" if running else "stopped",
+                      "daemonVersion": version if running else None}))
+    sys.exit()
 if os.environ.get("AFT_PASEO_DOWN"):
     sys.exit("paseo stub: daemon is not running")
 
-path = os.path.join(state, "paseo-hosts.json")
-hosts = json.load(open(path)) if os.path.exists(path) else []
+hosts = load("paseo-hosts.json", [])
+config = load("paseo-config.json", {})
+plugins = load("paseo-plugins.json", [])
 
 if args == ["host", "ls", "--json"]:
     print(json.dumps(hosts))
@@ -21,7 +46,33 @@ elif args[:2] == ["host", "add"] and len(args) == 5 and args[3] == "--label":
     # Like Paseo, a repeated add creates another registration.
     hosts.append({"registrationId": "hst_%d" % len(hosts), "label": args[4],
                   "targetDescription": args[2] + " (daemon port 6767)"})
-    with open(path, "w") as f:
-        json.dump(hosts, f)
+    save("paseo-hosts.json", hosts)
+elif args == ["provider", "ls", "--json"]:
+    print(json.dumps([{"provider": p, "status": "available"} for p in ("claude", "codex", "opencode")]))
+elif args[:3] == ["daemon", "config", "set"] and len(args) == 5:
+    try:
+        config[args[3]] = json.loads(args[4])
+    except ValueError:
+        config[args[3]] = args[4]
+    save("paseo-config.json", config)
+elif args == ["reload", "--json"]:
+    print("{}")
+elif args == ["plugin", "ls", "--json"]:
+    print(json.dumps(plugins))
+elif args[:2] == ["plugin", "install"] and len(args) == 3:
+    manifest = json.load(open(os.path.join(args[2], "paseo-plugin.json")))
+    if any(p["id"] == manifest["id"] for p in plugins):
+        sys.exit('Error: Plugin ID "%s" is already configured; choose another ID with --id' % manifest["id"])
+    plugins.append({"id": manifest["id"], "path": args[2], "enabled": True, "required": False, "status": "running"})
+    save("paseo-plugins.json", plugins)
+elif args[:2] in (["plugin", "require"], ["plugin", "reload"]) and len(args) == 3:
+    plugin = next((p for p in plugins if p["id"] == args[2]), None)
+    if plugin is None:
+        sys.exit("paseo stub: unknown plugin " + args[2])
+    if args[1] == "require":
+        if config.get("pluginsEnabled") is not True:
+            sys.exit("paseo stub: plugins are disabled")
+        plugin["required"] = True
+    save("paseo-plugins.json", plugins)
 else:
     sys.exit("paseo stub: unsupported command: " + " ".join(args))

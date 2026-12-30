@@ -1,6 +1,6 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
-import { Jobs } from "./server/jobs";
-import { afSettings, createSandbox, listJobs, watchJob } from "./shared/sandboxes";
+import { Jobs, loadConfig } from "./server/jobs";
+import { createSandbox, listJobs, readConfig, watchJob } from "./shared/sandboxes";
 
 export default function contribute(server: PluginServerContext) {
   // The control daemon must never start an agent on the host machine. Agents start on a sandbox's
@@ -10,13 +10,16 @@ export default function contribute(server: PluginServerContext) {
   });
 
   // Creates sandboxes through af, which registers each one on this daemon.
-  const settings = server.registerSettings(afSettings);
   const jobs = new Jobs();
-  server.handle(createSandbox, async (input) => {
-    const current = await settings.read();
-    if (current.status !== "ready") throw new Error("The AgentFoundry plugin settings are invalid.");
-    return jobs.start(current.values, input);
+  server.handle(readConfig, () => {
+    try {
+      const { afPath, launchDir } = loadConfig(server.dataDir);
+      return { status: "ready" as const, afPath, launchDir };
+    } catch (error) {
+      return { status: "missing" as const, error: (error as Error).message };
+    }
   });
+  server.handle(createSandbox, (input) => jobs.start(loadConfig(server.dataDir), input));
   server.handle(listJobs, () => jobs.list());
   server.handle(watchJob, (input, context) => jobs.watch(input, context));
 

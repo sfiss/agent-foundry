@@ -1,15 +1,26 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { statSync } from "node:fs";
-import { isAbsolute } from "node:path";
+import { readFileSync, statSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
 import type { RpcInput } from "@getpaseo/plugin";
 import type { PluginSubscriptionContext } from "@getpaseo/plugin/server";
-import type { createSandbox, JobEvent, JobSummary } from "../shared/sandboxes";
+import { afConfig, type AfConfig, type createSandbox, type JobEvent, type JobSummary } from "../shared/sandboxes";
 
-export interface AfSettings {
-  afPath: string;
-  launchDir: string;
-  path: string;
+const setupHint = "Run af setup paseo from the directory where af should create af-mounts/.";
+
+// Reads the config that `af setup paseo` wrote, at every use, so a rerun takes effect at once.
+export function loadConfig(dataDir: string): AfConfig {
+  let config: AfConfig;
+  try {
+    config = afConfig.parse(JSON.parse(readFileSync(join(dataDir, "af.json"), "utf8")));
+  } catch {
+    throw new Error(`The af plugin has no valid config. ${setupHint}`);
+  }
+  if (!isAbsolute(config.afPath)) throw new Error(`The af path in the config is not absolute. ${setupHint}`);
+  if (!isAbsolute(config.launchDir) || !isDirectory(config.launchDir)) {
+    throw new Error(`The launch directory ${config.launchDir} does not exist. ${setupHint}`);
+  }
+  return config;
 }
 
 interface Job extends JobSummary {
@@ -26,12 +37,7 @@ const maxOutput = 512 * 1024;
 export class Jobs {
   private jobs = new Map<string, Job>();
 
-  start(settings: AfSettings, input: RpcInput<typeof createSandbox>): { jobId: string } {
-    const { afPath, launchDir, path } = settings;
-    if (!isAbsolute(afPath)) throw new Error("Set the af path in the AgentFoundry plugin settings.");
-    if (!isAbsolute(launchDir) || !isDirectory(launchDir)) {
-      throw new Error("Set the launch directory in the AgentFoundry plugin settings to an existing directory.");
-    }
+  start({ afPath, launchDir, path }: AfConfig, input: RpcInput<typeof createSandbox>): { jobId: string } {
     const args = ["--mode", input.mode, "--with", [...input.tools, "paseo"].join(","), input.project];
     const job: Job = {
       id: randomUUID(),

@@ -19,6 +19,7 @@ readonly workspace=/home/agent/workspace
 readonly legacy_workspace=/workspace
 
 # Options, set by parse_args.
+setup_target=''
 store_token=false
 login_agent=''
 mode_name=''
@@ -42,6 +43,7 @@ usage() {
 Usage: af [--mode <mode>] [--with <tool>[,<tool>...]]... [--recreate] <projectdir>
        af login <agent> [--mode <mode>] <projectdir>
        af github-token <projectdir>
+       af setup paseo
 
   --mode <mode>  delegation (default): seed a managed workdir from the project's local Git commit.
                  collaboration: mount the given project directory.
@@ -58,6 +60,10 @@ Usage: af [--mode <mode>] [--with <tool>[,<tool>...]]... [--recreate] <projectdi
 
   github-token   Store a GitHub token for the project's origin repository in the
                  host's secret store. Each af run points the sandbox's GitHub secret at it.
+
+  setup paseo    Make the local Paseo daemon the control daemon: switch off its providers,
+                 install the required af plugin from this checkout, and let it run af from
+                 the current directory with the current PATH. Run it again after moving.
 
 Run from the directory that should contain af-mounts/.
 EOF
@@ -153,6 +159,17 @@ set_project_arg() {
 }
 
 parse_args() {
+    if [[ ${1:-} == setup ]]; then
+        case "${2:-}" in
+            -h|--help) usage; exit 0 ;;
+            paseo) ;;
+            *) fail "setup requires paseo." ;;
+        esac
+        [[ $# -eq 2 ]] || fail "setup paseo accepts no arguments."
+        setup_target=paseo
+        readonly setup_target
+        return
+    fi
     if [[ ${1:-} == github-token ]]; then
         store_token=true
         shift
@@ -219,9 +236,13 @@ parse_args() {
     readonly store_token login_agent mode_name requested_tools with_given recreate project_arg
 }
 
+check_jq() {
+    command -v jq >/dev/null || fail "jq is missing from PATH. macOS 15 and later include it. On Linux, install the jq package."
+}
+
 check_host() {
     command -v sbx >/dev/null || fail "Install SBX and add it to PATH."
-    command -v jq >/dev/null || fail "jq is missing from PATH. macOS 15 and later include it. On Linux, install the jq package."
+    check_jq
 }
 
 # Print the directory of this script, following symlinks to it.
@@ -595,6 +616,52 @@ register_paseo_host() {
     fi
 }
 
+# Make the host's Paseo daemon the control daemon: no providers, the required af plugin from this
+# checkout, and the config the plugin runs af with. Checks everything before changing anything.
+setup_paseo() {
+    local dir plugin_dir pin status version home plugins installed providers config
+    command -v paseo >/dev/null ||
+        fail "Install Paseo Desktop and its paseo command from Settings > Integrations > Command line."
+    check_jq
+    dir=$(script_dir)
+    plugin_dir=$(cd -P -- "$dir/../paseo-plugin" && pwd -P) || fail "Cannot find the af plugin next to $dir."
+    pin=$(jq -r '.dependencies["@getpaseo/cli"]' "$dir/../kits/foundry-paseo/package.json") ||
+        fail "Cannot read the Paseo version the kit pins."
+    status=$(paseo daemon status --json) || fail "Cannot read the local Paseo daemon's status."
+    [[ $(jq -r '.localDaemon' <<< "$status") == running ]] || fail "Start Paseo Desktop, then run af setup paseo again."
+    version=$(jq -r '.daemonVersion' <<< "$status")
+    [[ $version == "$pin" ]] || fail "The local Paseo daemon runs $version, but the kit pins $pin. Install Paseo $pin."
+    home=$(jq -r '.home' <<< "$status")
+    plugins=$(paseo plugin ls --json) || fail "Cannot list the local Paseo daemon's plugins."
+    installed=$(jq -r '.[] | select(.id == "af") | .path' <<< "$plugins")
+    [[ -z $installed || $installed == "$plugin_dir" ]] ||
+        fail "The af plugin is installed from $installed. Remove it with paseo plugin remove af, then run af setup paseo again."
+    providers=$(paseo provider ls --json | jq -c 'map({key: .provider, value: {enabled: false}}) | from_entries') ||
+        fail "Cannot list the local Paseo daemon's providers."
+
+    # The plugin reads this at every create, from its own data directory.
+    config="$home/plugin-data/af/af.json"
+    mkdir -p "${config%/*}"
+    jq -n --arg afPath "$dir/af" --arg launchDir "$(pwd -P)" --arg path "$PATH" \
+        '{afPath: $afPath, launchDir: $launchDir, path: $path}' > "$config"
+    paseo daemon config set agents.providers "$providers" >/dev/null || fail "Cannot switch off the providers."
+    paseo daemon config set pluginsEnabled true >/dev/null || fail "Cannot enable plugins on the local Paseo daemon."
+    paseo reload --json >/dev/null || fail "Cannot reload the local Paseo daemon's config."
+    if [[ -n $installed ]]; then
+        paseo plugin reload af >/dev/null || fail "Cannot reload the af plugin. Read its log with: paseo plugin logs af"
+    else
+        paseo plugin install "$plugin_dir" >/dev/null || fail "Cannot install the af plugin from $plugin_dir."
+    fi
+    paseo plugin require af >/dev/null || fail "Cannot mark the af plugin as required."
+
+    printf 'Paseo daemon: %s, version %s\n' "$home" "$version"
+    printf 'Providers:    all switched off\n'
+    printf 'Plugin:       af from %s, required\n' "$plugin_dir"
+    printf 'af runs in:   %s\n' "$(pwd -P)"
+    printf '\nCreate sandboxes under Sandboxes in Paseo. Run af setup paseo again after moving this checkout\n'
+    printf 'or the launch directory, or when the PATH that reaches sbx, jq, git and paseo changes.\n'
+}
+
 # print_summary <root> <selection> <has_data_mount> <github> <paseo>
 print_summary() {
     local root=$1 selection=$2 has_data_mount=$3 github=$4 paseo=$5
@@ -632,6 +699,10 @@ main() {
     local tools='' root=$workspace inspection mounts github paseo
 
     parse_args "$@"
+    if [[ -n $setup_target ]]; then
+        setup_paseo
+        return
+    fi
     if [[ $store_token == true ]]; then
         resolve_paths
         run_store_token

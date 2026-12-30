@@ -103,7 +103,7 @@ flowchart LR
 | Part | Where and how | State |
 |---|---|---|
 | Sandbox daemon | `foundry-paseo` kit, started at every boot. Listens on loopback in the VM, relay off. Paseo is root-owned, so a client cannot update it. | `<project>_data/.paseo`. Task worktrees in `<project>_persistentdir/worktrees/<sandbox>/`. |
-| Control daemon | Paseo Desktop's daemon on the host. Every provider is off, and the required `af` plugin refuses each launch, so the host runs no agents. | `~/.paseo` on the host |
+| Control daemon | Paseo Desktop's daemon on the host, set up by `af setup paseo`. Every provider is off, and the required `af` plugin refuses each launch, so the host runs no agents. The plugin creates sandboxes by running `af`. | `~/.paseo` on the host, with the plugin's config in `plugin-data/af/af.json` |
 | Connected host | `af` registers a sandbox created `--with paseo` once, by its SSH name. The control daemon pins its identity and reconnects after restarts and `--recreate`. | The control daemon's host list |
 | Client | Connects only to the control daemon and reaches each sandbox as a routed host, one hop. | None |
 

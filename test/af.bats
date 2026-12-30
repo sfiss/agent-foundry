@@ -191,6 +191,71 @@ export PASEO_HOME=$workspace/proj_data/.paseo
     [[ $output == *"Paseo:      Cannot reach the local Paseo daemon. Register with: paseo host add ssh://proj-collab.sbx --label proj-collab"* ]] || false
 }
 
+# Print a field of the af plugin's config, as the plugin reads it: paseo_af_config <field>
+paseo_af_config() {
+    python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' \
+        "$AFT_STATE/paseo-home/plugin-data/af/af.json" "$1"
+}
+
+@test "setup paseo makes the local daemon refuse launches and create sandboxes through af" {
+    with_paseo
+    af setup paseo
+    [ "$status" -eq 0 ]
+    python3 - "$AFT_STATE" "$repo/paseo-plugin" <<'EOF'
+import json, sys
+state, plugin = sys.argv[1:]
+config = json.load(open(state + "/paseo-config.json"))
+assert config["agents.providers"] == {p: {"enabled": False} for p in ("claude", "codex", "opencode")}, config
+assert config["pluginsEnabled"] is True, config
+plugins = json.load(open(state + "/paseo-plugins.json"))
+assert [(p["id"], p["path"], p["required"]) for p in plugins] == [("af", plugin, True)], plugins
+EOF
+    [ "$(paseo_af_config afPath)" = "$repo/bin/af" ]
+    [ "$(paseo_af_config launchDir)" = "$launch" ]
+    [ "$(paseo_af_config path)" = "$PATH" ]
+}
+
+@test "setup paseo again reloads the plugin and records the new launch directory" {
+    with_paseo
+    af setup paseo
+    [ "$status" -eq 0 ]
+    mkdir "$launch/other"
+    cd "$launch/other" || return
+    run "$AF" setup paseo
+    [ "$status" -eq 0 ]
+    grep -qx 'paseo plugin reload af' "$AFT_STATE/calls"
+    [ "$(paseo_af_config launchDir)" = "$launch/other" ]
+}
+
+@test "setup paseo changes nothing without a matching running daemon or with another plugin source" {
+    without_paseo
+    af setup paseo
+    [ "$status" -eq 1 ]
+    [[ $output == *"Install Paseo"* ]] || false
+    with_paseo
+    AFT_PASEO_DOWN=1 af setup paseo
+    [ "$status" -eq 1 ]
+    [[ $output == *"Start Paseo"* ]] || false
+    AFT_PASEO_VERSION=0.24.0 af setup paseo
+    [ "$status" -eq 1 ]
+    [[ $output == *"0.24.0"*"0.23.0"* ]] || false
+    printf '[{"id": "af", "path": "/elsewhere/paseo-plugin", "required": true}]' > "$AFT_STATE/paseo-plugins.json"
+    af setup paseo
+    [ "$status" -eq 1 ]
+    [[ $output == *"/elsewhere/paseo-plugin"* ]] || false
+    [ ! -e "$AFT_STATE/paseo-config.json" ]
+    [ ! -e "$AFT_STATE/paseo-home" ]
+}
+
+@test "setup accepts only paseo" {
+    af setup
+    [ "$status" -eq 1 ]
+    [[ $output == *"setup requires paseo"* ]] || false
+    af setup paseo ./proj
+    [ "$status" -eq 1 ]
+    [[ $output == *"setup paseo accepts no arguments"* ]] || false
+}
+
 @test "delegation is the default and seeds a managed workdir" {
     af --with claude ./proj
     [ "$status" -eq 0 ]
