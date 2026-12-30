@@ -1,13 +1,21 @@
 TEST_IMAGE := agent-foundry-test
 LINUX_TEST_IMAGE := agent-foundry-test-linux
 
-.PHONY: check lint test
+.PHONY: check lint test typecheck
 
-check: lint test
+# The kit's Node image.
+NODE_IMAGE := docker.io/library/node:24.24.0-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6
+
+check: lint typecheck test
 
 lint:
 	test/lint
 	test/doc-links
+
+# Typechecks the Paseo plugin against its pinned SDK, in a copy so node_modules stays out of the tree.
+typecheck:
+	docker run --rm -u "$$(id -u)" -e HOME=/tmp -v "$(CURDIR)/paseo-plugin:/src:ro" $(NODE_IMAGE) \
+		sh -c 'cp -r /src /tmp/plugin && cd /tmp/plugin && npm ci --ignore-scripts --no-fund --no-audit --no-update-notifier --loglevel=error >/dev/null && npm run --silent typecheck'
 
 # Runs the tests under bash 3.2, then on Debian with a real Secret Service, in Docker.
 # On macOS, `bats test` also works.

@@ -61,7 +61,7 @@ flowchart TD
 |---|---|
 | Client | Saves one Paseo host: the control daemon |
 | Control daemon | Runs no agents: every provider is switched off, and a required `agent.open.before` hook refuses any launch as a backstop. Saves each sandbox's daemon as a connected host. Later reachable from outside the host machine through the relay or Tailscale. |
-| `af` plugin | Daemon-side RPCs that run `af`, and later a "Sandboxes" screen. After creating a sandbox, it registers the sandbox's daemon as a connected host. Our own reviewed code, running with the host machine user's rights. |
+| `af` plugin | A "Sandboxes" screen and daemon-side RPCs that run `af`, which registers each new sandbox's daemon as a connected host. Our own reviewed code, running with the host machine user's rights. |
 | Sandbox daemon | Runs that sandbox's agents. Listens on loopback only; reached by the control daemon over SSH. |
 | [Orchestrator environment](backlog.md#orchestrator-environment) | A sandbox tied to no project, for research and planning sessions |
 
@@ -237,7 +237,10 @@ kits/foundry-paseo/
   - 0.23.0 takes dynamic keys only as a whole object (`paseo daemon config set agents.providers '<json>'`) and has no `plugin install --require`; `paseo plugin require af` follows the install.
   - The plugin's `requirements.paseo` is exactly the kit's version. After a Paseo update the required plugin no longer loads and the daemon refuses to start, which enforces matching versions.
 - **Connected hosts:** one per sandbox, `ssh://<sandbox>.sbx`, which relies on `sbx setup ssh` on the host machine.
-- **Plugin:** our `af` plugin carries the refusal hook from milestone 2 and the provisioning RPC from milestone 3, versioned in this repository.
+- **Plugin:** our `af` plugin carries the refusal hook from milestone 2 and the provisioning from milestone 3, versioned in this repository and typechecked by `make check`.
+  - Host settings: the `af` path, the launch directory `af` runs in, and the PATH it gets, since Paseo Desktop starts with a minimal one.
+  - `sandbox.create` starts `af --mode <mode> --with <tools>,paseo <project>` as a background job and returns its ID. `sandbox.jobs.list` lists jobs; the `sandbox.job.watch` subscription replays a job's output, streams it live and closes when `af` exits. Subscriptions do not replay missed events, so the plugin keeps each job's output, capped at 512 KiB, in memory.
+  - Every RPC needs `daemon.manage`, the owner's permission. Who may create sandboxes from a remote client is outside the PoC.
 
 ### Paseo configuration
 
@@ -259,7 +262,6 @@ kits/foundry-paseo/
 - Add `--with paseo` to select `foundry-paseo`, passing `project` and `sandbox` as kit arguments.
 - Export `PASEO_HOME=<data>/.paseo` in `/etc/sandbox-persistent.sh`, so the CLI in SSH sessions reaches the daemon. Paseo creates its home and the worktree root itself.
 - Register the sandbox as a connected host when the host has the `paseo` CLI: `paseo host add ssh://<sandbox>.sbx --label <sandbox>`, skipped when `paseo host ls` already has that label or target, because a repeated add creates another registration. Otherwise, or when the daemon is not running, print the command on the `Paseo:` line.
-- Give the plugin output it can parse in milestone 3, if it needs more than the registration.
 - Keep the `/etc/sandbox-persistent.sh` block for shells and SSH sessions. The kit's hook does not depend on it.
 
 ## 4. Implementation plan
@@ -284,7 +286,7 @@ kits/foundry-paseo/
 **Milestone 3: `af` plugin**
 
 - [x] **Register.** `af` registers a sandbox created `--with paseo` on the control daemon when the host has the `paseo` CLI.
-- [ ] **Create.** Add a plugin RPC that runs `af <path> --with paseo` for a throwaway project. `af` registers it, so the new sandbox appears in the client without manual steps.
+- [ ] **Create.** Add a plugin RPC that runs `af <path> --with paseo` for a throwaway project. `af` registers it, so the new sandbox appears in the client without manual steps. Built and checked against a 0.23.0 daemon in a container with a stand-in `af`; the run from the app is still open.
 
 **Wrap-up**
 

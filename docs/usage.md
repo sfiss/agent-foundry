@@ -34,7 +34,17 @@ paseo plugin install "$(pwd -P)/paseo-plugin"
 paseo plugin require af
 ```
 
-The first command switches off every provider and replaces any other provider settings. The [`af` plugin](../paseo-plugin/index.server.ts) refuses every launch, including providers a Paseo update adds. As a required plugin, the daemon does not start without it. It runs from the checkout and accepts only the Paseo version the kit pins, so update Paseo and the kit together. Check the result with `paseo provider ls` and `paseo plugin ls`.
+The first command switches off every provider and replaces any other provider settings. The [`af` plugin](../paseo-plugin/) refuses every launch, including providers a Paseo update adds. As a required plugin, the daemon does not start without it. It runs from the checkout and accepts only the Paseo version the kit pins, so update Paseo and the kit together. Check the result with `paseo provider ls` and `paseo plugin ls`. After pulling changes to the plugin, run `paseo plugin reload af`.
+
+To create sandboxes from the app, set the plugin's settings under **Settings → Plugins → AgentFoundry**:
+
+| Setting | Value |
+|---|---|
+| af path | Absolute path to `bin/af` in this checkout. |
+| Launch directory | Where `af` runs and creates `af-mounts/`. Relative project paths start here. |
+| PATH for af | A PATH that reaches `sbx`, `jq`, `git` and `paseo`, including `~/.local/bin` written out in full. Paseo Desktop starts with a minimal one. Find each folder with `dirname "$(command -v sbx)"` and so on. |
+
+Then open **Sandboxes** in the sidebar, enter a project directory, choose the mode and tools, and select **Create**. The plugin runs `af --with paseo` with the chosen tools, streams its output, and `af` registers the new sandbox, which then appears as a host. A run continues when you leave the screen, and **Runs** shows its output again. Quitting Paseo Desktop stops its daemon and can interrupt a running `af`; run the same create again. A plugin reload or daemon restart forgets past runs, not their sandboxes.
 
 ### Add `af` to PATH
 

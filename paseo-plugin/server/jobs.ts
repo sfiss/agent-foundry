@@ -1,0 +1,126 @@
+import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { statSync } from "node:fs";
+import { isAbsolute } from "node:path";
+import type { RpcInput } from "@getpaseo/plugin";
+import type { PluginSubscriptionContext } from "@getpaseo/plugin/server";
+import type { createSandbox, JobEvent, JobSummary } from "../shared/sandboxes";
+
+export interface AfSettings {
+  afPath: string;
+  launchDir: string;
+  path: string;
+}
+
+interface Job extends JobSummary {
+  events: JobEvent[];
+  size: number;
+  listeners: Set<(event: JobEvent) => void>;
+}
+
+const maxJobs = 20;
+const maxOutput = 512 * 1024;
+
+// af runs as a child of the plugin process and keeps running when a client disconnects. Jobs live
+// in memory: a plugin reload or daemon restart forgets them, but not the sandboxes they made.
+export class Jobs {
+  private jobs = new Map<string, Job>();
+
+  start(settings: AfSettings, input: RpcInput<typeof createSandbox>): { jobId: string } {
+    const { afPath, launchDir, path } = settings;
+    if (!isAbsolute(afPath)) throw new Error("Set the af path in the AgentFoundry plugin settings.");
+    if (!isAbsolute(launchDir) || !isDirectory(launchDir)) {
+      throw new Error("Set the launch directory in the AgentFoundry plugin settings to an existing directory.");
+    }
+    const args = ["--mode", input.mode, "--with", [...input.tools, "paseo"].join(","), input.project];
+    const job: Job = {
+      id: randomUUID(),
+      command: ["af", ...args].join(" "),
+      startedAt: new Date().toISOString(),
+      status: "running",
+      events: [],
+      size: 0,
+      listeners: new Set(),
+    };
+    this.add(job);
+
+    const child = spawn(afPath, args, {
+      cwd: launchDir,
+      env: path ? { ...process.env, PATH: path } : process.env,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const output = (chunk: Buffer) => this.emit(job, { type: "output", text: chunk.toString() });
+    child.stdout.on("data", output);
+    child.stderr.on("data", output);
+    child.once("error", (error) => this.finish(job, "failed", `Cannot run ${afPath}: ${error.message}`));
+    child.once("close", (code, signal) => {
+      if (code === 0) this.finish(job, "succeeded", "af finished.");
+      else this.finish(job, "failed", signal ? `af stopped by ${signal}.` : `af exited with code ${code}.`);
+    });
+    return { jobId: job.id };
+  }
+
+  list(): JobSummary[] {
+    return [...this.jobs.values()].reverse().map(({ id, command, startedAt, status }) => ({ id, command, startedAt, status }));
+  }
+
+  async watch({ jobId }: { jobId: string }, { push, signal }: PluginSubscriptionContext<JobEvent>): Promise<void> {
+    const job = this.jobs.get(jobId);
+    if (!job) throw new Error(`Unknown job ${jobId}. Jobs are forgotten when the plugin reloads.`);
+    const queue = [...job.events];
+    let wake: (() => void) | undefined;
+    const listener = (event: JobEvent) => {
+      queue.push(event);
+      wake?.();
+    };
+    job.listeners.add(listener);
+    try {
+      while (!signal.aborted) {
+        let event: JobEvent | undefined;
+        while ((event = queue.shift())) {
+          await push(event);
+          if (event.type === "exit") return;
+        }
+        await new Promise<void>((resolve) => {
+          wake = resolve;
+          signal.addEventListener("abort", () => resolve(), { once: true });
+        });
+        wake = undefined;
+      }
+    } finally {
+      job.listeners.delete(listener);
+    }
+  }
+
+  private add(job: Job) {
+    this.jobs.set(job.id, job);
+    for (const old of this.jobs.values()) {
+      if (this.jobs.size <= maxJobs) break;
+      if (old.status !== "running") this.jobs.delete(old.id);
+    }
+  }
+
+  private finish(job: Job, status: "succeeded" | "failed", detail: string) {
+    if (job.status !== "running") return;
+    job.status = status;
+    this.emit(job, { type: "exit", status, detail });
+  }
+
+  // Keeps the newest output when a job prints more than the cap.
+  private emit(job: Job, event: JobEvent) {
+    job.events.push(event);
+    job.size += event.type === "output" ? event.text.length : 0;
+    while (job.size > maxOutput && job.events[0]?.type === "output") {
+      job.size -= (job.events.shift() as { text: string }).text.length;
+    }
+    for (const listener of job.listeners) listener(event);
+  }
+}
+
+function isDirectory(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+}

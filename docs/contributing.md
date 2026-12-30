@@ -20,7 +20,8 @@ Fix a failing run on `main` before pushing other work.
 |---|---|---|
 | `make lint` | ShellCheck over the shell scripts in `bin/`, `.githooks/`, `kits/` and `test/`, Bats checks that cannot fail, and [relative links and anchors](../test/doc-links) in tracked Markdown. | ShellCheck or Docker, and Python 3 |
 | `make test` | The [`af` tests](../test/af.bats) and [link check tests](../test/doc-links.bats) under bash 3.2, the version macOS ships, then on Debian with a real Secret Service, including [its own tests](../test/secret-service.bats). | Docker |
-| `make check` | Both. | Docker |
+| `make typecheck` | The [Paseo plugin](../paseo-plugin/) against its pinned SDK. Paseo compiles the plugin itself, so this check is the only one before install. | Docker |
+| `make check` | All three. | Docker |
 
 The tests replace `sbx` and `ssh` with [stand-ins](../test/stubs/), so they need no sandbox. Tests of the GitHub token replace `uname`, `security` and `secret-tool` with [secret store stand-ins](../test/stubs-secrets/). Paseo tests use a [`paseo` stand-in](../test/stubs-paseo/paseo) or remove any `paseo` from PATH, so a real Paseo daemon is never changed. On macOS, `bats test` runs them with the system bash, jq, Git and Python 3. Real SBX behavior stays in the [validation plan](validation-plan.md).
 
