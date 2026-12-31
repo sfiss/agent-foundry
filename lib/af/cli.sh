@@ -3,8 +3,9 @@
 # variables below and hands over to one command in commands/. Holds no other logic.
 
 # Set by parse_args.
-command_name=''      # setup, setup-paseo, create, ls, rm, login or github-token
+command_name=''      # setup, setup-paseo, create, ls, dirs, rm, login or github-token
 opt_mounts=''        # setup --mounts
+opt_projects=''      # setup --projects
 mode=''              # create: local, clone or empty
 source_arg=''        # create: the directory, URL or name after the mode
 opt_name=''
@@ -19,13 +20,14 @@ token_arg=''         # github-token: a sandbox or a repository URL
 
 usage() {
     cat <<EOF
-Usage: af setup [--mounts <dir>]
+Usage: af setup [--mounts <dir>] [--projects <dir>]
        af setup paseo
        af create local <dir> [<options>]
        af create clone <url> [--branch <branch>] [<options>]
        af create empty <name> [<options>]
        af create --recreate <sandbox> [--with <tool>[,<tool>...]]...
        af ls --json
+       af dirs --json
        af rm <sandbox>
        af login <sandbox> <agent>
        af github-token <sandbox | repository URL>
@@ -48,11 +50,13 @@ Options:
 
 Commands:
   setup              Record where af keeps its host folders, in ~/.agent-foundry/config.json.
-                     Proposes ~/.agent-foundry/afmounts.
+                     Proposes ~/.agent-foundry/afmounts. --projects names the folder that
+                     holds your projects, whose subfolders af dirs lists.
   setup paseo        Make the local Paseo daemon the control daemon: switch off its providers,
                      install the required af plugin from this checkout, and record how to run af.
   create             Create a sandbox, or reuse it when the same command runs again.
   ls --json          List the sandboxes, for programs.
+  dirs --json        List the subfolders of the projects folder, for programs.
   rm                 Remove a sandbox and its host on the local Paseo daemon, without a prompt.
                      Keeps its folders and record, so the same create brings it back.
   login              Run an agent's browser login in the sandbox: $(join_or "${agents[@]}").
@@ -146,7 +150,8 @@ parse_setup() {
         case "$1" in
             -h|--help) usage; exit 0 ;;
             --mounts) need_value "$1" $# "${2:-}"; opt_mounts=$2; shift 2 ;;
-            *) fail "setup accepts only --mounts <dir>, or paseo." ;;
+            --projects) need_value "$1" $# "${2:-}"; opt_projects=$2; shift 2 ;;
+            *) fail "setup accepts only --mounts <dir>, --projects <dir>, or paseo." ;;
         esac
     done
 }
@@ -227,6 +232,11 @@ parse_args() {
             [[ $# -eq 1 && $1 == --json ]] || fail "ls requires --json."
             command_name='ls'
             ;;
+        dirs)
+            case "${1:-}" in -h|--help) usage; exit 0 ;; esac
+            [[ $# -eq 1 && $1 == --json ]] || fail "dirs requires --json."
+            command_name=dirs
+            ;;
         rm)
             parse_plain rm 1 'a sandbox name' "$@"
             command_name=rm sandbox_arg=$1
@@ -242,7 +252,7 @@ parse_args() {
             ;;
         *) usage_fail "Unknown command: $name." ;;
     esac
-    readonly command_name opt_mounts mode source_arg opt_name opt_project opt_branch \
+    readonly command_name opt_mounts opt_projects mode source_arg opt_name opt_project opt_branch \
         requested_tools with_given recreate sandbox_arg login_agent token_arg
 }
 
@@ -259,6 +269,7 @@ main() {
         setup-paseo) cmd_setup_paseo ;;
         create) cmd_create ;;
         ls) cmd_ls ;;
+        dirs) cmd_dirs ;;
         rm) cmd_rm ;;
         login) cmd_login ;;
         github-token) cmd_github_token ;;

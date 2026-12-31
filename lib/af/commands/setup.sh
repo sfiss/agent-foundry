@@ -1,9 +1,21 @@
 # shellcheck shell=bash
-# af setup [--mounts <dir>]: record where af keeps its host folders.
+# af setup [--mounts <dir>] [--projects <dir>]: record where af keeps its host folders, and
+# where the user's projects are.
 # af setup paseo: make the local Paseo daemon the control daemon.
 
+# Print a folder typed by the user as an absolute path, with a leading ~ expanded: expand_folder <path>
+expand_folder() {
+    # An answer typed at a prompt, or a quoted argument, may start with a literal ~.
+    # shellcheck disable=SC2088
+    case "$1" in
+        '~') printf '%s' "$HOME" ;;
+        '~/'*) printf '%s' "$HOME/${1#\~/}" ;;
+        *) printf '%s' "$1" ;;
+    esac
+}
+
 cmd_setup() {
-    local current target answer
+    local current target answer projects
     current=$(configured_mounts)
     if [[ -n $opt_mounts ]]; then
         target=$opt_mounts
@@ -16,12 +28,7 @@ cmd_setup() {
     else
         target=$default_mounts
     fi
-    # An answer typed at the prompt may start with a literal ~.
-    # shellcheck disable=SC2088
-    case "$target" in
-        '~') target=$HOME ;;
-        '~/'*) target="$HOME/${target#\~/}" ;;
-    esac
+    target=$(expand_folder "$target")
     case "$target" in
         *:*|*$'\n'*) fail "SBX mount paths must omit colons and line breaks: $target" ;;
     esac
@@ -30,9 +37,17 @@ cmd_setup() {
     if [[ -n $current && $current != "$target" ]] && holds_sandboxes "$current"; then
         fail "$current holds sandboxes. Move its content to $target first, then run af setup --mounts $(printf '%q' "$target") again."
     fi
-    save_config "$target"
+    projects=$(configured_projects)
+    if [[ -n $opt_projects ]]; then
+        projects=$(expand_folder "$opt_projects")
+        case "$projects" in /*) ;; *) projects="$PWD/${projects#./}" ;; esac
+        [[ -d $projects ]] || fail "$projects is not a folder."
+        projects=$(cd -P -- "$projects" && pwd -P)
+    fi
+    save_config "$target" "$projects"
     printf 'Config:   %s\n' "$config_file"
     printf 'afmounts: %s\n' "$target"
+    if [[ -n $projects ]]; then printf 'Projects: %s\n' "$projects"; fi
 }
 
 # holds_sandboxes <afmounts directory>

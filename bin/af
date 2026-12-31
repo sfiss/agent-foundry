@@ -74,6 +74,8 @@ source "$lib/commands/create.sh"
 source "$lib/commands/rm.sh"
 # shellcheck source=lib/af/commands/ls.sh
 source "$lib/commands/ls.sh"
+# shellcheck source=lib/af/commands/dirs.sh
+source "$lib/commands/dirs.sh"
 # shellcheck source=lib/af/commands/login.sh
 source "$lib/commands/login.sh"
 # shellcheck source=lib/af/commands/github-token.sh

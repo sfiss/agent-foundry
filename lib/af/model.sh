@@ -74,11 +74,17 @@ configured_mounts() {
     if [[ -f $config_file ]]; then jq -r '.mounts // empty' "$config_file" 2>/dev/null || true; fi
 }
 
+# The folder that holds the user's projects, or nothing when none is set.
+configured_projects() {
+    if [[ -f $config_file ]]; then jq -r '.projects // empty' "$config_file" 2>/dev/null || true; fi
+}
+
 save_config() {
     local new
     mkdir -p -- "$config_dir"
     new=$(mktemp "$config_dir/.config.XXXXXX")
-    jq -n --arg mounts "$1" '{mounts: $mounts}' > "$new"
+    jq -n --arg mounts "$1" --arg projects "${2:-}" \
+        '{mounts: $mounts} + (if $projects == "" then {} else {projects: $projects} end)' > "$new"
     mv -- "$new" "$config_file"
 }
 

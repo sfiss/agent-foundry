@@ -152,6 +152,38 @@ serve() {
     [[ $status -eq 1 && $output == *"omit colons"* ]] || false
 }
 
+@test "setup records a projects folder and keeps it, and the afmounts folder, on later runs" {
+    mkdir "$work/projects"
+    af setup --projects ./projects
+    [[ $status -eq 0 && $output == *"Projects: $work/projects"* ]] || false
+    af setup < /dev/null
+    af setup --mounts ./elsewhere
+    [ "$(jq -c '[.mounts, .projects]' "$HOME/.agent-foundry/config.json")" = "[\"$work/elsewhere\",\"$work/projects\"]" ]
+    af setup --projects ./missing
+    [[ $status -eq 1 && $output == *"$work/missing is not a folder"* ]] || false
+    [ "$(jq -r .projects "$HOME/.agent-foundry/config.json")" = "$work/projects" ]
+}
+
+@test "dirs lists the projects folder's direct subfolders and marks Git repositories" {
+    af dirs --json
+    [[ $status -eq 0 && $output == '{"projects":null,"dirs":[]}' ]] || false
+    projects="$work/projects"
+    mkdir -p "$projects/plain/nested" "$projects/.hidden" "$projects/repo"
+    git -C "$projects/repo" init -q
+    touch "$projects/file"
+    ln -s "$work/proj" "$projects/linked"
+    af setup --projects ./projects
+    af dirs --json
+    [ "$status" -eq 0 ]
+    [ "$(jq -r .projects <<< "$output")" = "$projects" ]
+    [ "$(jq -r --arg base "$projects" '.dirs[] | "\(.name) \(.path == "\($base)/\(.name)") \(.git)"' <<< "$output")" = "linked true true
+plain true false
+repo true true" ]
+    mv "$projects" "$work/moved"
+    af dirs --json
+    [[ $status -eq 1 && $output == *"The projects folder $projects is missing"* ]] || false
+}
+
 @test "setup does not leave sandboxes behind in the old folder" {
     af create local ./proj
     af setup --mounts ./moved
@@ -760,7 +792,7 @@ paseo_pin() {
 
 @test "setup accepts only --mounts or paseo" {
     af setup ./proj
-    [[ $status -eq 1 && $output == *"setup accepts only --mounts <dir>, or paseo"* ]] || false
+    [[ $status -eq 1 && $output == *"setup accepts only --mounts <dir>, --projects <dir>, or paseo"* ]] || false
     af setup paseo ./proj
     [[ $status -eq 1 && $output == *"setup paseo accepts no arguments"* ]] || false
 }
