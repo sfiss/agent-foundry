@@ -35,6 +35,7 @@ The Paseo PoC (`3e9a6e4` to `8dad25c`) was exercised with Paseo Desktop 0.23.0 o
 | Refusal | With every provider off and the `af` plugin required, `paseo run` on the control daemon was refused, but it still created a project. In containers, each layer refused on its own, and so did sending to an existing agent. Routed launches were not blocked. |
 | Sessions | After `af login … --mode collaboration`, Codex and Claude Code sessions ran in the sandbox. Two worktree workspaces landed in `<project>_persistentdir/worktrees/<sandbox>/`. |
 | Persistence | Sessions, worktrees and the registration survived closing the app, restarting either daemon and `--recreate`. Sessions resumed with their history. |
+| Create | After `af setup paseo` (`f949fca`), a Collaborative sandbox with Claude Code and Codex was created from the plugin's Sandboxes screen. The `af` output streamed into the app and ended with the registration on the Desktop daemon. |
 
 ## Before dogfooding
 

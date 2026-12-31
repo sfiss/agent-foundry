@@ -287,7 +287,7 @@ kits/foundry-paseo/
 **Milestone 3: `af` plugin**
 
 - [x] **Register.** `af` registers a sandbox created `--with paseo` on the control daemon when the host has the `paseo` CLI.
-- [ ] **Create.** Add a plugin RPC that runs `af <path> --with paseo` for a throwaway project. `af` registers it, so the new sandbox appears in the client without manual steps. Built and checked against a 0.23.0 daemon in a container with a stand-in `af`; the run from the app is still open.
+- [x] **Create.** Add a plugin RPC that runs `af <path> --with paseo` for a throwaway project. `af` registers it, so the new sandbox appears in the client without manual steps.
 
 **Wrap-up**
 
@@ -308,7 +308,7 @@ kits/foundry-paseo/
 - [x] `af --with paseo` creates the sandbox, and `ssh <sandbox>.sbx paseo daemon status` reports the pinned version.
 - [ ] The kit pins Node by digest and Paseo by lockfile; rebuilding gives the same Paseo version.
 - [ ] `test/sandbox-checks` still passes: only the three project mounts, no SSH agent, no host credentials.
-- [ ] The `af` plugin creates a sandbox and registers it; the control daemon's `paseo host ls` lists it.
+- [x] The `af` plugin creates a sandbox and registers it; the control daemon's `paseo host ls` lists it.
 
 **Isolation and network**
 - [x] `ss -ltn` in the sandbox shows the daemon on `127.0.0.1:6767` only.
