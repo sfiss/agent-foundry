@@ -7,8 +7,8 @@ Every change goes through a pull request that a human merges. Agents never push 
 1. Branch from `main`.
 2. Run `make check`, commit and push the branch.
 3. Open a pull request with `gh pr create --fill`. For a change that needs validation on the host, say so in the description.
-4. A human reviews and merges it with **Rebase and merge**. This keeps each commit, its author and a linear history, and adds no merge commit that the commit policy would reject.
-5. Update `main` and delete the branch. A rebase merge gives the commits new hashes, so `git branch -d` refuses; check that the pull request is merged, then force the deletion:
+4. A human reviews and merges it with **Create a merge commit**, which keeps the pull request as a unit, or **Rebase and merge**, for a straight history. Both keep each commit and its author. Keep the merge commit's title as the pull request's Conventional Commit title, since the commit policy checks it.
+5. Update `main` and delete the branch. After a rebase merge the commits on `main` have new hashes, so `git branch -d` refuses; check that the pull request is merged, then force the deletion:
 
    ```sh
    gh pr view <branch> --json state --jq .state   # MERGED
@@ -39,9 +39,11 @@ In the repository's **Settings > Rules > Rulesets**, add a branch ruleset that t
 |---|---|
 | Restrict deletions | On |
 | Block force pushes | On |
-| Require linear history | On |
-| Require a pull request before merging | On, with 0 required approvals, since GitHub forbids approving one's own pull request. Allowed merge methods: Rebase. |
+| Require linear history | Off, since it forbids merge commits |
+| Require a pull request before merging | On, with 0 required approvals, since GitHub forbids approving one's own pull request. Allowed merge methods: Merge and Rebase. Squash replaces each commit's author with one. |
 | Require status checks to pass | `Lint and tests (Linux containers)`, `Tests (macOS bash 3.2)` and `Conventional Commit messages` |
+
+In **Settings > General > Pull Requests**, set the default message of **Allow merge commits** to **Pull request title**. GitHub's default, `Merge pull request #<n> from <branch>`, fails the commit policy.
 
 [GitHub rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets)
 
