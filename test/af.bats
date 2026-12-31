@@ -220,6 +220,7 @@ EOF
     [ "$(paseo_af_config launchDir)" = "$launch" ]
     path=$(paseo_af_config path)
     for tool in sbx jq git ssh paseo; do
+        # shellcheck disable=SC2016 # $1 expands in the inner shell.
         [ "$(env PATH="$path" sh -c 'command -v "$1"' sh "$tool")" = "$(command -v "$tool")" ]
     done
     [[ :$path: != *":$BATS_TEST_TMPDIR/unrelated:"* ]] || false
