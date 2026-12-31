@@ -17,7 +17,7 @@ A project is only its name:
 | `empty <name>` | The given name |
 
 - `--project` overrides the name in every mode.
-- Names are lower-cased to `[a-z0-9._-]`, at most 54 characters. `shared` and `worktrees` are refused, since they would collide in `~/workspace`.
+- Names are lower-cased to letters, digits and hyphens, at most 54 characters, as the mount kit allows for the project. `shared` and `worktrees` are refused, since they would collide in `~/workspace`.
 - Sandboxes with the same project name share `projects/<project>/`. `create` prints which sandboxes already share it.
 
 ## Alternatives

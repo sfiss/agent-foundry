@@ -16,7 +16,7 @@ Records were dotfiles: `.<sandbox>.config` and `.<project>.source`.
 ## Decision
 
 - **Global config:** `~/.agent-foundry/config.json` names the `afmounts` directory. `af setup` writes it and proposes `~/.agent-foundry/afmounts`. Other commands fail without it.
-- **Layout:** `afmounts/projects/<project>/` holds what a project's sandboxes share; `afmounts/sandboxes/<sandbox>/` holds one sandbox's folders and its `sandbox.json` record (name, project, mode, source, branch, tools, backend).
+- **Layout:** `afmounts/projects/<project>/` holds what a project's sandboxes share; `afmounts/sandboxes/<sandbox>/` holds one sandbox's folders and its `sandbox.json` record. [Architecture](../architecture.md#host-layout) owns the details.
 - **Selection:** every command after `create` takes the sandbox name and works from any directory.
 - **Sandbox name:** the project name; `--name` adds more sandboxes for one project.
 

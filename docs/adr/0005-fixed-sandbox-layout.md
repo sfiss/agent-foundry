@@ -8,12 +8,7 @@ Sandboxes mounted `~/workspace/<project>_workdir`, `<project>_persistentdir` and
 
 ## Decision
 
-| Sandbox path | Host source | Shared with |
-|---|---|---|
-| `~/workspace/<project>` | The local directory, or `sandboxes/<sandbox>/workdir/` | The host |
-| `~/workspace/shared` | `projects/<project>/shared/` | The project's sandboxes and the host |
-| `~/workspace/worktrees` | `sandboxes/<sandbox>/worktrees/` | The host |
-| `~/.agent-data` | `sandboxes/<sandbox>/data/` | No one; it holds credentials |
+Every sandbox mounts its checkout at `~/workspace/<project>`, the project's shared folder at `~/workspace/shared`, its own worktrees at `~/workspace/worktrees` and its agent data at `~/.agent-data`. [Architecture](../architecture.md#sandbox-layout) owns the table with each folder's host source and use.
 
 - The same paths in every mode and every sandbox.
 - Agent data in `claude/`, `codex/` and `paseo/`, pointed at by `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `PASEO_HOME`.

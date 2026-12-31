@@ -31,13 +31,13 @@ Never push to `main` or merge a pull request: work on a branch and open a pull r
 
 ## Parallel work
 
-The project checkout is shared by every session and, in Collaborative mode, is the human's own checkout: its branch decides the `af` and Paseo plugin code the host runs. Keep it on `main` and only fast-forward it, with `git pull --ff-only` while it is on `main` and clean. Otherwise leave it and tell the human. Switch its branch only when the human asks, for example to work on a branch together or to test it by hand, and switch back to `main` when they are done.
+The project checkout is shared by every session and, in `local` mode, is the human's own checkout: its branch decides the `af` and Paseo plugin code the host runs. Keep it on `main` and only fast-forward it, with `git pull --ff-only` while it is on `main` and clean. Otherwise leave it and tell the human. Switch its branch only when the human asks, for example to work on a branch together or to test it by hand, and switch back to `main` when they are done.
 
 Give each task its own worktree and branch, started from `origin/main`, so it never builds on another session's work:
 
 ```sh
 git fetch origin
-wt=~/workspace/agent-foundry_persistentdir/worktrees/$SANDBOX_NAME
+wt=~/workspace/worktrees
 git worktree add "$wt/<task>" -b <branch> origin/main
 ```
 

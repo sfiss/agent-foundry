@@ -6,10 +6,13 @@
 - **Commit authors:** Codex commits from VS Code and through Paseo name Codex as author.
 - **VS Code extensions:** both write logins and sessions to the data directory, and they survive `--recreate`.
 - **Clean rebuild:** from a fresh clone, follow only the [usage guide](usage.md) to a working sandbox, and fix the steps it misses.
+- **Data mount target:** SBX mounts `~/.agent-data`, outside `~/workspace`. If it refuses, move the target to `~/workspace/.agent-data`.
+- **Workspace access:** Claude Code and Codex in the checkout or a worktree write to `~/workspace/shared` without a prompt, through the kits' `additionalDirectories` and `writable_roots`.
+- **Moved sessions:** after [moving a sandbox over](usage.md#move-existing-sandboxes-over), Claude Code resumes the renamed sessions, and `codex resume --all` resumes old Codex sessions from the new checkout.
 
-## Remote mode
+## Paseo project on create
 
-Implement `af --mode remote`: the same sandbox on another machine, reached over SSH. `af` accepts the mode and reports that it is missing.
+`af create` could register `~/workspace/<project>` on the sandbox's daemon with `paseo project create`, so step 3 of the [Paseo workflow](usage.md#use-the-paseo-app) goes away. Open: waiting for the daemon after the first boot, and not adding it twice.
 
 ## Paseo hardening
 
@@ -22,28 +25,11 @@ Implement `af --mode remote`: the same sandbox on another machine, reached over 
 
 Define Paseo agent profiles for the first personas, then a persona registry in this repository. See the [persona ideas](../.ideas/agent-foundry.paseo-personas.v2.md).
 
-## Git URL as a Delegated source
-
-Create and mount an empty managed workdir, then clone from the Git URL inside the sandbox on first start. Reuse that checkout on later starts.
-
-Pick this up when the first remote-only project needs it. Private Git authentication is the open question.
-
-## Sandbox naming and modes
-
-Today each project gets one sandbox per mode, named `<project>-collab` or `<project>-delegate`, and each sandbox gets its own Paseo host.
-
-- **Several sandboxes per project:** let `af` take a sandbox name, for parallel environments with different kits, policies or trust levels for the same project. Then revisit whether `af rm` and the other commands select a sandbox by project and mode, as now, or by name.
-- **One sandbox per mode:** check whether separate sandboxes for collaboration and delegation are worth it. The mode changes only where the workdir comes from, and the host machine rarely edits the project while agents work.
-- **Collaboration mode:** check whether it is needed at all, given delegation plus the shared persistent directory and VS Code over SSH.
-
-Decide early, since names and modes shape `af-mounts/`, the data directories and the Paseo hosts.
-
 ## Orchestrator environment
 
-A sandbox that belongs to no project and runs its own Paseo daemon, for sessions that need no development environment: research, planning, writing, triage.
+A sandbox for sessions that need no development environment: research, planning, writing, triage. An `empty` sandbox `--with paseo` covers the basics; open are the parts below.
 
 - It could also serve the Paseo web UI that a browser on the host machine opens, and be the entry point for other clients.
-- Mounts: a persistent and a data directory, but no project workdir.
 - Network policy: research needs wider web access than a project sandbox, so it needs its own rules. Keep project credentials out of it.
 - Open: how its sessions hand results to project sandboxes, given that sandboxes cannot reach each other. See [cross-project delegation](#cross-project-delegation).
 
@@ -56,17 +42,17 @@ Let a phone or browser reach the [control daemon](architecture.md#orchestration)
 
 ## Full host setup
 
-Let `af setup`, with no target, run every [host setup](usage.md#host-setup) step that `af` can own, so a new host needs one command after installing the tools.
+Let `af setup` also run every [host setup](usage.md#host-setup) step that `af` can own, so a new host needs one command after installing the tools.
 
 - **SBX:** mainly `sbx setup ssh`, plus checking `sbx login`.
 - **Paseo:** run [`af setup paseo`](usage.md#paseo) when `paseo` is installed, and skip it otherwise.
 - **Safe to rerun:** check everything before changing anything, as `af setup paseo` does.
-- **Open:** whether `af` installs missing tools or only names them, how to handle the browser sign-in of `sbx login`, and which launch directory it records for the plugin.
+- **Open:** whether `af` installs missing tools or only names them, and how to handle the browser sign-in of `sbx login`.
 - **Other platforms:** document install steps and supported versions as hosts are tested.
 
 ## Cross-project delegation
 
-Let agents in one project's sandbox communicate with agents in another project's sandbox. Until then, the host machine copies Markdown handoffs between persistent directories.
+Let agents in one project's sandbox communicate with agents in another project's sandbox. Until then, sandboxes of one project exchange work through their shared directory, and the host machine copies Markdown handoffs between projects.
 
 With Paseo, the mechanism would be [connected hosts](architecture.md#orchestration): daemon A saves daemon B with `paseo host add`, and A's agents pass B's `serverId` to `create_agent` or `send_agent_prompt`. Today `af` registers none between sandboxes, only from the control daemon to each sandbox, so this reverses a deliberate isolation decision.
 
@@ -93,7 +79,7 @@ Package processes that agents repeat as skills, so each run follows the same ste
 
 | Skill | Captures |
 |---|---|
-| Handover | Write a dated Markdown file to the persistent directory with completed work, current state, the next step and future steps. Check claims against Git, and list uncommitted and untested work. First document the format and location under [reviews and handoffs](contributing.md#reviews-and-handoffs): required sections, links to the specs a task needs, open decisions, environment facts and constraints. Then turn it into the skill. |
+| Handover | Write a dated Markdown file to the shared directory with completed work, current state, the next step and future steps. Check claims against Git, and list uncommitted and untested work. First document the format and location under [reviews and handoffs](contributing.md#reviews-and-handoffs): required sections, links to the specs a task needs, open decisions, environment facts and constraints. Then turn it into the skill. |
 | Review | Run the checks, reproduce suspected bugs with the test stand-ins and rank findings by impact. Report before changing code. Then fix them using the [testing rules](../AGENTS.md#testing). |
 | Retro | Review the session for wrong assumptions, wasted tool calls and slow progress. Propose changes to `AGENTS.md`, docs, checks or skills, and apply only the approved ones. |
 
