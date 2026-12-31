@@ -37,6 +37,14 @@ The Paseo PoC (`3e9a6e4` to `8dad25c`) was exercised with Paseo Desktop 0.23.0 o
 | Persistence | Sessions, worktrees and the registration survived closing the app, restarting either daemon and `--recreate`. Sessions resumed with their history. |
 | Create | After `af setup paseo` (`f949fca`), a Collaborative sandbox with Claude Code and Codex was created from the plugin's Sandboxes screen. The `af` output streamed into the app and ended with the registration on the Desktop daemon. |
 
+The [commit authors](usage.md#commit-authors) (`d6d2d79`) were exercised in a throwaway Collaborative sandbox on the macOS host, checked with `git log --all --format='%an <%ae> | %cn <%ce>'`.
+
+| Area | Observed result |
+|---|---|
+| Claude Code | Commits from a shell, VS Code and Paseo had Claude Code as author and the human as committer. |
+| Codex | A commit from a shell had Codex as author and the human as committer. VS Code and Paseo were not tried. |
+| Human | A commit from a sandbox shell, without an agent, had the human as author and committer. |
+
 ## Before dogfooding
 
 - [ ] Setup uses only the documented host prerequisites and changes. Agent backends, project dependencies and services run inside the sandbox.
@@ -57,7 +65,8 @@ The Paseo PoC (`3e9a6e4` to `8dad25c`) was exercised with Paseo Desktop 0.23.0 o
 - [x] Start the Compose test service on the private engine and reach it through the forwarded port.
 - [ ] Restart the sandbox. Confirm working files persist and resume the documented sessions.
 - [x] GitHub Actions checks each push to `main` independently on GitHub-hosted runners.
-- [ ] Commit once from each harness, started from a shell, VS Code and Paseo. Confirm that `git log --format='%an <%ae> | %cn <%ce>'` shows the [harness as author](usage.md#commit-authors) and the human as committer.
+- [x] Commit once from Claude Code, started from a shell, VS Code and Paseo, and once from Codex in a shell. Confirm the [harness as author](usage.md#commit-authors) and the human as committer.
+- [ ] Do the same from Codex in VS Code and through Paseo.
 
 ## Clean rebuild
 
