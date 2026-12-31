@@ -16,3 +16,5 @@ RUN set -eu; \
 
 FROM scratch
 COPY --from=unpack /kit/ /
+# The mode also applies to the directories COPY creates, so 0644 would lock out the agent user.
+COPY --chmod=0755 config.toml /etc/codex/config.toml

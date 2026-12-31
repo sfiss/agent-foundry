@@ -10,4 +10,6 @@ FROM release-${TARGETARCH} AS binary
 
 FROM scratch
 COPY --from=binary /usr/local/bin/claude /usr/local/bin/claude
+# The mode also applies to the directories COPY creates, so 0644 would lock out the agent user.
+COPY --chmod=0755 managed-settings.json /etc/claude-code/managed-settings.json
 ENV DISABLE_AUTOUPDATER=1
