@@ -1,8 +1,8 @@
 #!/bin/bash
 # Exercise af against real SBX on the host, with throwaway sandboxes in the configured afmounts:
 # - local: create, reuse, recreate with agent data kept, the fixed mounts, the VS Code kit, the
-#   Paseo daemon on loopback only and its registration, a Compose service behind a loopback-only
-#   published port, then ls and rm;
+#   Paseo daemon on loopback only with the checkout as its project, its registration, a Compose
+#   service behind a loopback-only published port, then ls and rm;
 # - clone: the clone inside the sandbox, kept across --recreate;
 # - empty: an empty workdir and the project's shared folder across sandboxes.
 # Removes its sandboxes, Paseo hosts and folders at the end. Run af setup first.
@@ -131,6 +131,13 @@ while read -r line; do
     [[ $line == *" 127.0.0.1:6767 "* ]] || die "The Paseo daemon does not listen on loopback only:"$'\n'"$bound"
 done <<< "$bound"
 [[ -n $(ls -A "$mounts/sandboxes/$name/data/paseo") ]] || die "The Paseo daemon keeps nothing in the data folder."
+
+step "Check that af added the checkout as a project on the sandbox's daemon"
+[[ $output == *"Added /home/agent/workspace/$name as a project on the sandbox's Paseo daemon."* ]] ||
+    die "af did not add the project:"$'\n'"$output"
+in_sandbox '. /etc/sandbox-persistent.sh && paseo project ls --json' |
+    jq -e --arg path "/home/agent/workspace/$name" 'any(.[]; .path == $path and .kind == "git")' >/dev/null ||
+    die "The sandbox's Paseo daemon has no Git project at /home/agent/workspace/$name."
 
 if [[ $control == true ]]; then
     step "Check that the host's Paseo daemon reaches it"

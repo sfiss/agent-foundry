@@ -1,7 +1,8 @@
 # shellcheck shell=bash
-# Orchestration adapter for Paseo on the host. The only module that runs paseo. Saves sandboxes
-# as connected hosts of the local daemon and sets that daemon up as the control daemon. Every
-# function copes with Paseo being absent, since Paseo is optional.
+# Orchestration adapter for Paseo. The only module that runs paseo: on the host, it saves sandboxes
+# as connected hosts of the local daemon and sets that daemon up as the control daemon; in a
+# sandbox, through provisioning, it registers the checkout with the kit's daemon. Every function
+# copes with Paseo being absent, since Paseo is optional.
 
 # Print the local daemon's connected hosts as JSON. Returns 1 when Paseo is absent or down.
 orchestrator_hosts() {
@@ -37,6 +38,24 @@ orchestrator_register() {
         printf 'Registered %s on the local Paseo daemon.' "$1"
     else
         printf 'Cannot register on the local Paseo daemon. Register with: %s' "$command"
+    fi
+}
+
+# Register a directory as a project on the sandbox's own daemon, waiting up to a minute for it to
+# start after boot. Paseo returns the existing project for a known directory, so running it again
+# is safe. Prints the summary line: orchestrator_add_project <sandbox> <directory in the sandbox>
+orchestrator_add_project() {
+    local dir
+    dir=$(printf '%q' "$2")
+    if provision_exec "$1" ". /etc/sandbox-persistent.sh 2>/dev/null
+        i=0
+        until paseo project create $dir >/dev/null 2>&1; do
+            i=\$((i + 1)); [ \$i -lt 30 ] || exit 1
+            sleep 2
+        done" >/dev/null 2>&1; then
+        printf 'Added %s as a project on the sandbox'"'"'s Paseo daemon.' "$2"
+    else
+        printf 'Cannot add %s as a project on the sandbox'"'"'s Paseo daemon. Add it in the app, or run in the sandbox: paseo project create %s' "$2" "$2"
     fi
 }
 

@@ -1,0 +1,2 @@
+#!/bin/sh
+# Stand-in for sleep inside a sandbox: returns at once, so waiting loops run fast.

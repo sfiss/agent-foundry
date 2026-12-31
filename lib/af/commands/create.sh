@@ -192,6 +192,9 @@ cmd_create() {
     github=$(apply_token)
     "workdir_${create_mode}_fill" "$sandbox" "$workdir" "$(workdir_target "$project")" "$create_source" "$create_branch" ||
         fail "Cannot clone $create_source in $sandbox. The sandbox stays; retry with: $(retry_command)"
-    if has_tool "$tools" paseo; then paseo=$(orchestrator_register "$sandbox" "$(provision_ssh_target "$sandbox")"); fi
+    if has_tool "$tools" paseo; then
+        paseo="$(orchestrator_register "$sandbox" "$(provision_ssh_target "$sandbox")")
+           $(orchestrator_add_project "$sandbox" "$(workdir_target "$project")")"
+    fi
     print_summary "$tools" "$members" "$github" "$paseo"
 }

@@ -10,10 +10,6 @@
 - **Workspace access:** Claude Code and Codex in the checkout or a worktree write to `~/workspace/shared` without a prompt, through the kits' `additionalDirectories` and `writable_roots`.
 - **Moved sessions:** after [moving a sandbox over](usage.md#move-existing-sandboxes-over), Claude Code resumes the renamed sessions, and `codex resume --all` resumes old Codex sessions from the new checkout.
 
-## Paseo project on create
-
-`af create` could register `~/workspace/<project>` on the sandbox's daemon with `paseo project create`, so step 3 of the [Paseo workflow](usage.md#use-the-paseo-app) goes away. Open: waiting for the daemon after the first boot, and not adding it twice.
-
 ## Paseo hardening
 
 - **Network:** find what Paseo contacts by itself, with `sbx policy log`. Known: its Claude Code update check can query `downloads.claude.ai`.

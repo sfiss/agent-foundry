@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Stand-in for ssh into a sandbox. Runs the remote command locally, with each of the sandbox's
-mount targets mapped to its host folder, and its environment file redirected into $AFT_STATE."""
+mount targets mapped to its host folder, its environment file redirected into $AFT_STATE, and the
+sandbox's own commands from test/stubs-sandbox first on PATH."""
 import json
 import os
 import sys
@@ -19,4 +20,6 @@ for mount in sorted(mounts, key=lambda m: -len(m["container_target"])):
 environment = os.path.join(state, "sandbox-persistent.sh")
 command = command.replace("/etc/sandbox-persistent.sh", environment)
 open(environment, "a").close()
-os.execvp("bash", ["bash", "-c", command])
+env = dict(os.environ, AFT_SANDBOX=sandbox)
+env["PATH"] = os.path.join(os.path.dirname(os.path.realpath(__file__)), "../stubs-sandbox") + ":" + env["PATH"]
+os.execvpe("bash", ["bash", "-c", command], env)

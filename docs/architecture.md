@@ -97,7 +97,7 @@ The same paths in every sandbox, so instructions, skills and the Paseo kit need 
 3. Create or reuse the sandbox, then write the exports.
 4. Set the sandbox's GitHub secret when it has a GitHub repository: the URL in `clone` mode, the directory's `origin` in `local` mode.
 5. In `clone` mode, clone into an empty workdir.
-6. With `paseo`, register the sandbox as a [connected host](#orchestration).
+6. With `paseo`, register the sandbox as a [connected host](#orchestration), and the checkout as a project on the sandbox's daemon. Neither failure fails `create`; each prints the command to finish it.
 
 ### System-wide agent configuration
 
@@ -157,7 +157,7 @@ An interface is a set of function names. Swapping a product means loading anothe
 | Interface | Functions | Adapter | Sole caller of |
 |---|---|---|---|
 | Provisioning | `provision_create`, `_exists`, `_mounts`, `_list`, `_remove`, `_exec`, `_attach`, `_set_secret`, `_connect_command` | `provision/sbx.sh` | `sbx`, `ssh` |
-| Orchestration | `orchestrator_setup`, `_register`, `_unregister`, `_hosts`, `_link` | `orchestrate/paseo.sh` | `paseo` |
+| Orchestration | `orchestrator_setup`, `_register`, `_add_project`, `_unregister`, `_hosts`, `_link` | `orchestrate/paseo.sh` | `paseo` |
 | Tools | `tool_<name>_kit`, `_export`, and for agents `_login` | `tools/<name>.sh`; the registry is every `tool_*_kit` function | — |
 | Workdir | `workdir_<mode>_default_project`, `_host`, `_prepare`, `_fill`, `_repo_url`, `_describe` | `workdir/<mode>.sh` | — |
 | Credentials | `credential_repo`, `_command`, `_has`, `_save` | `credentials/github.sh` | `security`, `secret-tool` |

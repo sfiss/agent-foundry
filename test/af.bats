@@ -436,11 +436,35 @@ export PASEO_HOME=$agent_data/paseo
     [ "$(paseo_hosts)" = "proj" ]
 }
 
+# Print a sandbox's Paseo projects as "<host path> <kind>" lines: paseo_projects <sandbox>
+paseo_projects() {
+    jq -r '.[] | "\(.path) \(.kind)"' "$AFT_STATE/$1.paseo-projects.json"
+}
+
+@test "paseo adds the checkout as a project on the sandbox's daemon once it starts, after the clone" {
+    AFT_SANDBOX_PASEO_DOWN=3 af create local ./proj --with paseo
+    [ "$status" -eq 0 ]
+    [[ $output == *"Paseo:     Register with: paseo host add ssh://proj.sbx --label proj"$'\n'"           Added $workspace/proj as a project on the sandbox's Paseo daemon."* ]] || false
+    [ "$(paseo_projects proj)" = "$work/proj git" ]
+    serve https://github.com/acme/widget.git "$work/proj"
+    af create clone https://github.com/acme/widget.git --with paseo
+    [ "$status" -eq 0 ]
+    [ "$(paseo_projects widget)" = "$mounts/sandboxes/widget/workdir git" ]
+}
+
+@test "a sandbox daemon that does not start does not fail af" {
+    AFT_SANDBOX_PASEO_DOWN=always af create empty notes --with paseo
+    [ "$status" -eq 0 ]
+    [[ $output == *"Cannot add $workspace/notes as a project on the sandbox's Paseo daemon. Add it in the app, or run in the sandbox: paseo project create $workspace/notes"* ]] || false
+    [ ! -e "$AFT_STATE/notes.paseo-projects.json" ]
+}
+
 @test "a sandbox without paseo is not registered, and a stopped daemon does not fail af" {
     with_paseo
     af create local ./proj --with claude
     [ "$status" -eq 0 ]
     [ "$(grep -c '^paseo host add' "$AFT_STATE/calls")" -eq 0 ]
+    [ "$(grep -c '^sandbox paseo' "$AFT_STATE/calls")" -eq 0 ]
     AFT_PASEO_DOWN=1 af create local ./proj --recreate --with paseo
     [ "$status" -eq 0 ]
     [[ $output == *"Paseo:     Cannot reach the local Paseo daemon. Register with: paseo host add ssh://proj.sbx --label proj"* ]] || false

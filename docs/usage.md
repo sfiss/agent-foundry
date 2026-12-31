@@ -82,7 +82,7 @@ Select the bundled [kits](../kits/) with `--with`, repeated or comma-separated:
 |---|---|
 | `claude` | Claude Code CLI |
 | `codex` | Codex CLI |
-| `paseo` | A Paseo daemon, started at boot. `af` registers it with the host's Paseo, or prints the command when Paseo is not running. |
+| `paseo` | A Paseo daemon, started at boot, with the checkout as its project. `af` registers it with the host's Paseo, or prints the command when Paseo is not running. |
 | `vscode` | What VS Code Server needs to start |
 
 ```sh
@@ -183,12 +183,11 @@ After [`af setup paseo`](#paseo), the app reaches every sandbox created `--with 
 |---|---|---|
 | 1. Create a sandbox | App: **Sandboxes → New**, or a terminal | Mode with its folder, URL or name; optional sandbox name, project and branch; tools. The app always adds `paseo`; in a terminal, pass `--with paseo`. |
 | 2. Sign in to the agents | Host terminal | [`af login <sandbox> claude`](#sign-in-to-the-agents), and `codex`. Once per sandbox. |
-| 3. Add the project | App, on the sandbox's host | Add `/home/agent/workspace/<project>`, or run `paseo project create ~/workspace/<project>` in the sandbox. |
-| 4. Work in the checkout | App: **Chat** | Agents start in the checkout. In `local` mode, their edits show in your folder on the host. |
-| 5. One task, one worktree | App: new workspace with **Isolation: New worktree** | Lands in `~/workspace/worktrees`, on the host in `afmounts/sandboxes/<sandbox>/worktrees/`. |
-| 6. Hand off and review | App: a second workspace, or a sandbox with `--name` and the same project | Agents write handoffs to `~/workspace/shared/handoffs/`, which the project's sandboxes and the host see. A reviewer works in its own worktree. |
-| 7. Publish | Agent, or a terminal in the sandbox | Push and open a pull request, with the [GitHub token](#connect-to-github). |
-| 8. Remove | App: **Sandboxes →** the sandbox **→ Remove**, or `af rm <sandbox>` | Removes the sandbox and its host, and keeps every folder. |
+| 3. Work in the checkout | App: the sandbox's host, its project, **Chat** | `af` added `/home/agent/workspace/<project>` as the project. Agents start there; in `local` mode, their edits show in your folder on the host. |
+| 4. One task, one worktree | App: new workspace with **Isolation: New worktree** | Lands in `~/workspace/worktrees`, on the host in `afmounts/sandboxes/<sandbox>/worktrees/`. |
+| 5. Hand off and review | App: a second workspace, or a sandbox with `--name` and the same project | Agents write handoffs to `~/workspace/shared/handoffs/`, which the project's sandboxes and the host see. A reviewer works in its own worktree. |
+| 6. Publish | Agent, or a terminal in the sandbox | Push and open a pull request, with the [GitHub token](#connect-to-github). |
+| 7. Remove | App: **Sandboxes →** the sandbox **→ Remove**, or `af rm <sandbox>` | Removes the sandbox and its host, and keeps every folder. |
 
 Limits:
 
@@ -237,7 +236,7 @@ new=~/.agent-foundry/afmounts
    ```sh
    mv "$data/claude/projects/-home-agent-workspace-agent-foundry-workdir" "$data/claude/projects/-home-agent-workspace-agent-foundry"
    ```
-   Codex keeps each session's old directory; find them with `codex resume --all`. Paseo keeps old project and worktree paths, so add the project again.
+   Codex keeps each session's old directory; find them with `codex resume --all`. Paseo keeps old project and worktree paths; step 5 adds the new project.
 5. Create the sandbox, then repair the moved worktrees in it:
    ```sh
    af create local --with claude,codex,paseo,vscode ~/src/agent-foundry
