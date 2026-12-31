@@ -2,5 +2,5 @@
   "id": "af",
   "name": "AgentFoundry",
   "description": "Refuses every agent launch on this daemon, so agents run only in sandboxes, and lists, creates and removes sandboxes through af.",
-  "requirements": { "paseo": "0.23.0" }
+  "requirements": { "paseo": "0.23.2" }
 }

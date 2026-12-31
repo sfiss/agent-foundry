@@ -20,7 +20,7 @@ Follow the browser sign-in if prompted. For SSH cleanup, `sbx setup ssh remove` 
 
 ### Paseo
 
-Optional, for `--with paseo`. Install [Paseo Desktop](https://paseo.sh/) and its `paseo` command, at the version the [kit](../kits/foundry-paseo/package.json) pins (0.23.0). Check it with `paseo --version`. Its daemon is the control daemon that reaches each sandbox's daemon over `sbx setup ssh`. See the [Paseo spec](paseo.spec.md).
+Optional, for `--with paseo`. Install [Paseo Desktop](https://paseo.sh/) and its `paseo` command, at the version the [kit](../kits/foundry-paseo/package.json) pins (0.23.2). Check it with `paseo --version`. Its daemon is the control daemon that reaches each sandbox's daemon over `sbx setup ssh`. See the [Paseo spec](paseo.spec.md).
 
 When `paseo` is on PATH, `af` registers each sandbox created with `--with paseo` as a connected host of the local daemon, once. Otherwise, and when the daemon is not running, it prints the `paseo host add` command.
 

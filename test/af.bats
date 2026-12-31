@@ -457,7 +457,7 @@ EOF
     [[ $output == *"Start Paseo"* ]] || false
     AFT_PASEO_VERSION=0.24.0 af setup paseo
     [ "$status" -eq 1 ]
-    [[ $output == *"0.24.0"*"0.23.0"* ]] || false
+    [[ $output == *"0.24.0"*"0.23.2"* ]] || false
     printf '[{"id": "af", "path": "/elsewhere/paseo-plugin", "required": true}]' > "$AFT_STATE/paseo-plugins.json"
     af setup paseo
     [ "$status" -eq 1 ]

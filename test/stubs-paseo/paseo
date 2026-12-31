@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Stand-in for the host's Paseo CLI. Keeps the daemon's connected hosts, config and plugins in
 $AFT_STATE, with its home in $AFT_STATE/paseo-home. Set AFT_PASEO_DOWN to act as if no daemon is
-running, and AFT_PASEO_VERSION to change its version from 0.23.0."""
+running, and AFT_PASEO_VERSION to change its version from 0.23.2."""
 import json
 import os
 import sys
 
 state = os.environ["AFT_STATE"]
 args = sys.argv[1:]
-version = os.environ.get("AFT_PASEO_VERSION", "0.23.0")
+version = os.environ.get("AFT_PASEO_VERSION", "0.23.2")
 home = os.path.join(state, "paseo-home")
 with open(os.path.join(state, "calls"), "a") as log:
     log.write("paseo " + " ".join(args) + "\n")

@@ -1,7 +1,7 @@
 # syntax=docker/sandbox-kit:3
 schemaVersion: "3"
 kind: mixin
-provides: ["paseo@0.23.0"]
+provides: ["paseo@0.23.2"]
 args:
   project:
     required: true
