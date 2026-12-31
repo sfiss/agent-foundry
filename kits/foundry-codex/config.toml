@@ -1,0 +1,4 @@
+# System-wide defaults. User and project config override them.
+[shell_environment_policy.set]
+GIT_AUTHOR_NAME = "Codex"
+GIT_AUTHOR_EMAIL = "noreply@openai.com"

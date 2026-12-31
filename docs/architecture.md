@@ -64,6 +64,21 @@ flowchart TB
 3. Create or reuse a mode-specific sandbox, such as `agent-foundry-collab` or `agent-foundry-delegate`. Check the recorded project source, tool selection and mount sources before reusing or replacing an existing sandbox.
 4. Point each selected agent at its folder in the data directory, `.claude` or `.codex`, through `CLAUDE_CONFIG_DIR` or `CODEX_HOME` in `/etc/sandbox-persistent.sh`. `af` rewrites this block on every start, unless the sandbox has no recorded selection.
 
+### System-wide agent configuration
+
+Each agent kit owns its harness's system configuration file:
+
+| Kit file | Path in the VM | Precedence |
+|---|---|---|
+| [`foundry-claude/managed-settings.json`](../kits/foundry-claude/managed-settings.json) | `/etc/claude-code/managed-settings.json` | Overrides the user's settings |
+| [`foundry-codex/config.toml`](../kits/foundry-codex/config.toml) | `/etc/codex/config.toml` | Defaults that user and project config override |
+
+- **Content:** only settings every sandbox needs. Personal settings belong in the data directory.
+- **Ownership:** no other kit ships these paths. Another kit adds Claude Code settings as its own file in `/etc/claude-code/managed-settings.d/`; Codex settings go in the `foundry-codex` file.
+- **Commit authors:** both files set `GIT_AUTHOR_NAME` and `GIT_AUTHOR_EMAIL` for the commands the agent runs. One VM can run both agents, so a sandbox-wide variable cannot tell them apart. See [commit authors](usage.md#commit-authors).
+
+### Lifecycle
+
 Open the mounted workdir in the editor or agent session. Agents run in the SBX terminal, over SSH or in VS Code. Host-side provisioning stays with `af` and SBX.
 
 | Operation | Effect |

@@ -57,6 +57,7 @@ The Paseo PoC (`3e9a6e4` to `8dad25c`) was exercised with Paseo Desktop 0.23.0 o
 - [x] Start the Compose test service on the private engine and reach it through the forwarded port.
 - [ ] Restart the sandbox. Confirm working files persist and resume the documented sessions.
 - [x] GitHub Actions checks each push to `main` independently on GitHub-hosted runners.
+- [ ] Commit once from each harness, started from a shell, VS Code and Paseo. Confirm that `git log --format='%an <%ae> | %cn <%ce>'` shows the [harness as author](usage.md#commit-authors) and the human as committer.
 
 ## Clean rebuild
 

@@ -190,6 +190,17 @@ Run one session per worktree. After the review, push the branch and open a pull 
 
 In Collaborative mode, Git records the worktrees in the host checkout's `.git` under sandbox paths. On the host, `git worktree list` marks them prunable and Git commands inside them fail. Manage worktrees in the sandbox, and do not run `git worktree prune` on the host while they are in use.
 
+### Commit authors
+
+Commits an agent makes name its harness as author. The committer stays the identity in the Git configuration, and commits made in a normal terminal are unaffected.
+
+| Agent | Author |
+|---|---|
+| Claude Code | `Claude Code <noreply@anthropic.com>` |
+| Codex | `Codex <noreply@openai.com>` |
+
+Check with `git log --format='%an <%ae> | %cn <%ce>'`. Amending or rebasing a commit keeps its original author. The author does not name the model, since one harness can switch models. Existing sandboxes need `--recreate` to pick this up.
+
 ### Run agents through Paseo
 
 For a sandbox created `--with paseo`, after the [Paseo setup](#paseo), in Paseo Desktop:
