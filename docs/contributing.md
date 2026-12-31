@@ -52,6 +52,29 @@ Every pull request describes its change, how it was verified and how a human can
 
 Report only checks that ran. Leave walkthrough steps as unticked checkboxes for the human who performs them. Update the description when later commits change the behavior or the results.
 
+The pull request is the only record of a manual check: add its results under Verification. Put a gap that stays open after the merge in the [backlog](backlog.md).
+
+### Reviews and handoffs
+
+Create task worktrees as in [Parallel work](../AGENTS.md#parallel-work). To review a branch locally, add a second worktree on the same commit:
+
+```sh
+git worktree add --detach "$wt/review-<task>" <branch>
+```
+
+Write a handoff as `~/workspace/<project>_persistentdir/handoffs/<date>-<task>.md`, with the branch, commit, worktree, change, verification and review requests. The reviewing session writes its findings beside it. Delete both once the branch is merged.
+
+In Collaborative mode, Git records the worktrees in the host checkout's `.git` under sandbox paths, so the host's `git worktree list` marks them prunable. Manage them in the sandbox, and do not run `git worktree prune` on the host while they are in use.
+
+### Update Paseo
+
+The kit pins an exact version. The plugin accepts it and later patch releases, so only a new minor version stops Paseo Desktop's daemon. For any bump:
+
+1. Read the [changelog](https://github.com/getpaseo/paseo/blob/main/CHANGELOG.md) and change every place the test "the paseo kit and the af plugin name the version the kit installs" checks.
+2. Regenerate both lockfiles with the kit's Node image, as the [kit's dockerfile](../kits/foundry-paseo/foundry-paseo.dockerfile) describes. Review each changed package, and any new one with an install script. Leave out updates Paseo does not need.
+3. Start the new version's daemon with the plugin. Check that it still refuses an agent launch with the providers off, and with one switched on.
+4. Run `test/host-smoke`. Existing sandboxes keep their version until `--recreate`.
+
 ### Ruleset for `main`
 
 In the repository's **Settings > Rules > Rulesets**, add a branch ruleset that targets the default branch, with enforcement active and no bypass list:
@@ -77,7 +100,7 @@ In **Settings > General > Pull Requests**, set the default message of **Allow me
 | `make typecheck` | The [Paseo plugin](../paseo-plugin/) against its pinned SDK. Paseo compiles the plugin itself, so this check is the only one before install. | Docker |
 | `make check` | All three. | Docker |
 
-The tests replace `sbx` and `ssh` with [stand-ins](../test/stubs/), so they need no sandbox. Tests of the GitHub token replace `uname`, `security` and `secret-tool` with [secret store stand-ins](../test/stubs-secrets/). Paseo tests use a [`paseo` stand-in](../test/stubs-paseo/paseo) or remove any `paseo` from PATH, so a real Paseo daemon is never changed. On macOS, `bats test` runs them with the system bash, jq, Git and Python 3. Real SBX behavior stays in the [validation plan](validation-plan.md).
+The tests replace `sbx` and `ssh` with [stand-ins](../test/stubs/), so they need no sandbox. Tests of the GitHub token replace `uname`, `security` and `secret-tool` with [secret store stand-ins](../test/stubs-secrets/). Paseo tests use a [`paseo` stand-in](../test/stubs-paseo/paseo) or remove any `paseo` from PATH, so a real Paseo daemon is never changed. On macOS, `bats test` runs them with the system bash, jq, Git and Python 3. Real SBX behavior needs the [real-system checks](#real-system-checks).
 
 Confirm that each new test fails without the change it covers. In Bats tests, end each `[[ ]]`, `(( ))` or `! command` check with `|| false`. Bash 3.2 ignores the first two when they fail before the last line of a test, and every bash version ignores the third. `make lint` rejects checks that omit it. [Bats gotchas](https://bats-core.readthedocs.io/en/stable/gotchas.html)
 
@@ -90,7 +113,7 @@ These scripts cover what the stand-ins cannot. Neither runs in CI, which has no 
 | Script | Run | Checks |
 |---|---|---|
 | [`test/sandbox-checks`](../test/sandbox-checks) | Inside a sandbox, from the project workdir | The sandbox's own Docker engine, only the project mounts, no SSH agent or host credentials, allowed and denied endpoints, no proxy bypass, and the GitHub token's push access. Set `AF_CHECK_DENIED_REPO=<owner>/<name>` to check a repository the token must not push to. |
-| [`test/host-smoke`](../test/host-smoke) | On the host with SBX | Creates a throwaway `af-smoke-<pid>-collab` sandbox, reuses it, recreates it with agent data kept, checks the VS Code kit's prerequisite, the Paseo daemon on loopback only, and a Compose service behind a loopback-only published port, then lists it and removes it with `af rm`, keeping its data. With a Paseo daemon on the host, it also checks that the registration is added and removed. |
+| [`test/host-smoke`](../test/host-smoke) | On the host with SBX | Creates a throwaway `af-smoke-<pid>-collab` sandbox, reuses it, recreates it with agent data kept, checks the VS Code kit's prerequisite, the Paseo daemon on loopback only, and a Compose service behind a loopback-only published port, then lists it and removes it with `af rm`, keeping its data. Checks that a Delegated sandbox edits only its own clone and keeps it across `--recreate`. With a Paseo daemon on the host, it also checks that the registration is added and removed. |
 
 Run both after changing `af`, a kit, the base image, SBX or the network policy. The denied-endpoint check requests `example.com`; without a rule for it, SBX blocks it and leaves a pending approval on the host. Dismiss it with `sbx policy approval respond <id> --option dismiss`. Browser sign-in and the VS Code window stay manual.
 

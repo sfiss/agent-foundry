@@ -1,5 +1,27 @@
 # Backlog
 
+## Checks not done yet
+
+- **Linux:** `af` with real SBX, using the Secret Service for the GitHub token. Containers cover only the tests.
+- **Commit authors:** Codex commits from VS Code and through Paseo name Codex as author.
+- **VS Code extensions:** both write logins and sessions to the data directory, and they survive `--recreate`.
+- **Clean rebuild:** from a fresh clone, follow only the [usage guide](usage.md) to a working sandbox, and fix the steps it misses.
+
+## Remote mode
+
+Implement `af --mode remote`: the same sandbox on another machine, reached over SSH. `af` accepts the mode and reports that it is missing.
+
+## Paseo hardening
+
+- **Network:** find what Paseo contacts by itself, with `sbx policy log`. Known: its Claude Code update check can query `downloads.claude.ai`.
+- **Bundled plugins:** about 20 load at start, including `cloudflared-tunnel` and `tailscale-funnel`. Decide which to switch off.
+- **Generated names:** Paseo names agents, worktrees and branches with extra model calls. Decide whether to limit that.
+- **Daemon failures:** check whether SBX restarts the kit's daemon when it exits, and stops it cleanly on `sbx stop`.
+
+## Agent profiles and personas
+
+Define Paseo agent profiles for the first personas, then a persona registry in this repository. See the [persona ideas](../.ideas/agent-foundry.paseo-personas.v2.md).
+
 ## Git URL as a Delegated source
 
 Create and mount an empty managed workdir, then clone from the Git URL inside the sandbox on first start. Reuse that checkout on later starts.
@@ -14,7 +36,7 @@ Today each project gets one sandbox per mode, named `<project>-collab` or `<proj
 - **One sandbox per mode:** check whether separate sandboxes for collaboration and delegation are worth it. The mode changes only where the workdir comes from, and the host machine rarely edits the project while agents work.
 - **Collaboration mode:** check whether it is needed at all, given delegation plus the shared persistent directory and VS Code over SSH.
 
-Decide before the clean rebuild, since names and modes shape `af-mounts/`, the data directories and the Paseo hosts.
+Decide early, since names and modes shape `af-mounts/`, the data directories and the Paseo hosts.
 
 ## Orchestrator environment
 
@@ -25,20 +47,12 @@ A sandbox that belongs to no project and runs its own Paseo daemon, for sessions
 - Network policy: research needs wider web access than a project sandbox, so it needs its own rules. Keep project credentials out of it.
 - Open: how its sessions hand results to project sandboxes, given that sandboxes cannot reach each other. See [cross-project delegation](#cross-project-delegation).
 
-## Provisioning from the orchestration interface
+## Access from other devices
 
-Keep SBX provisioning in `af` on the host machine, separate from the orchestration layer, yet let people create and manage sandboxes from the orchestration interface, including a phone. The control daemon is the [target architecture](paseo.spec.md#target-architecture); see also [provisioning in the orchestration layer](paseo.spec.md#provisioning-in-the-orchestration-layer).
+Let a phone or browser reach the [control daemon](architecture.md#orchestration), through Paseo's relay or Tailscale.
 
-| Option | How it works | Trade-offs |
-|---|---|---|
-| **Control daemon on the host machine (preferred)** | A Paseo daemon on the host machine runs no agents (providers switched off, and a required hook refuses every launch) and adds a plugin that calls `af`. It saves each sandbox's daemon as a connected host over `ssh://<sandbox>.sbx`. Phone and browser connect only to it, through the relay or Tailscale. | One entry point; host machine → sandbox is a single permitted hop, and sandboxes still cannot reach each other or the host machine. Depends on refusing launches reliably. |
-| Interface in a sandbox, bridged to the host machine | The UI runs in the orchestrator environment and asks a narrow host-side service to run `af`. | Keeps Paseo off the host machine, but adds a channel from a sandbox to the host machine that SBX deliberately blocks. Probably not worth it. |
-| Paseo Desktop on the host machine | Desktop's local daemon acts as the control daemon. | Simplest; the same launch refusal is needed, since Desktop always starts that daemon. |
-
-Open questions:
-- ~~Can a client browse workspaces and sessions on a connected host?~~ Yes, as a routed host; confirmed from source, checked at runtime in the [PoC](paseo.spec.md#4-implementation-plan).
-- Can a required `agent.open.before` hook refuse every agent launch, including after crashes and plugin failures?
-- How does a phone authenticate to the control daemon, and what may it do there?
+- How does the device authenticate, and what may it do there? Creating and removing sandboxes needs the owner's `daemon.manage` permission today.
+- Which client to use in the long term? Paseo Desktop is client and control daemon in one; a client isolated from the host machine may be safer.
 
 ## Full host setup
 
@@ -47,13 +61,14 @@ Let `af setup`, with no target, run every [host setup](usage.md#host-setup) step
 - **SBX:** mainly `sbx setup ssh`, plus checking `sbx login`.
 - **Paseo:** run [`af setup paseo`](usage.md#paseo) when `paseo` is installed, and skip it otherwise.
 - **Safe to rerun:** check everything before changing anything, as `af setup paseo` does.
-- **Open:** whether `af` installs missing tools or only names them, and how to handle the browser sign-in of `sbx login`.
+- **Open:** whether `af` installs missing tools or only names them, how to handle the browser sign-in of `sbx login`, and which launch directory it records for the plugin.
+- **Other platforms:** document install steps and supported versions as hosts are tested.
 
 ## Cross-project delegation
 
 Let agents in one project's sandbox communicate with agents in another project's sandbox. Until then, the host machine copies Markdown handoffs between persistent directories.
 
-With Paseo, the mechanism would be [connected hosts](paseo.spec.md#registration): daemon A saves daemon B with `paseo host add`, and A's agents pass B's `serverId` to `create_agent` or `send_agent_prompt`. The [PoC](paseo.spec.md) registers none between sandboxes, only from the control daemon to each sandbox, so this reverses a deliberate isolation decision.
+With Paseo, the mechanism would be [connected hosts](architecture.md#orchestration): daemon A saves daemon B with `paseo host add`, and A's agents pass B's `serverId` to `create_agent` or `send_agent_prompt`. Today `af` registers none between sandboxes, only from the control daemon to each sandbox, so this reverses a deliberate isolation decision.
 
 | Constraint | Consequence |
 |---|---|
@@ -66,14 +81,7 @@ Start with one one-way link between two trusted projects. Verify the handoff, th
 
 ## Session management
 
-Decide how agent sessions are started, kept alive across disconnects, monitored and resumed. Today each agent CLI runs in the shell that started it; closing the connection can end it, and `claude --continue` or `codex resume --last` restores the conversation from the data directory.
-
-| Option | How it works | Trade-offs |
-|---|---|---|
-| tmux | Start the agent CLI in a tmux session; reattach from any SSH, VS Code or SBX terminal connection. | Established and needs no service. Tested: a session survives SSH disconnects, and a shell opened by tmux sees `CLAUDE_CONFIG_DIR` and `CODEX_HOME`. A command passed directly, as in `tmux new -d 'claude'`, skips the login shell and can miss them. Ends with the sandbox. |
-| Session interface | A long-lived server in the sandbox drives agents through the Claude Agent SDK and `codex app-server`, and resumes them by session ID after restarts. T3 Code and Paseo work this way; neither uses tmux, and T3 Code tells agents not to. | Adds a service, a UI and telemetry to check. Both place worktrees outside the repository. The [orchestrator comparison](../.ideas/agent-foundry.orchestrator-comparison.v2.md) ranks the candidates. |
-
-Decisions so far: tmux is not an established practice, and no session interface is adopted. Any server runs inside the sandbox behind the SBX policy. Pick this up when several long-running sessions per sandbox become routine.
+Paseo keeps sessions running and resumes them for sandboxes created `--with paseo`. Without it, closing the connection can end an agent, and `claude --continue` or `codex resume --last` restores the conversation. Open: whether Paseo's `agents.resumeOnStartup` should continue interrupted turns by itself after a daemon restart, or wait for a person.
 
 ## Agent GitHub identity
 
@@ -85,7 +93,7 @@ Package processes that agents repeat as skills, so each run follows the same ste
 
 | Skill | Captures |
 |---|---|
-| Handover | Write a dated Markdown file to the persistent directory with completed work, current state, the next step and future steps. Check claims against Git, and list uncommitted and untested work. First document the format and location in the [agent workflow](usage.md#agent-workflow): required sections, links to the specs a task needs, open decisions, environment facts and constraints. Then turn it into the skill. |
+| Handover | Write a dated Markdown file to the persistent directory with completed work, current state, the next step and future steps. Check claims against Git, and list uncommitted and untested work. First document the format and location under [reviews and handoffs](contributing.md#reviews-and-handoffs): required sections, links to the specs a task needs, open decisions, environment facts and constraints. Then turn it into the skill. |
 | Review | Run the checks, reproduce suspected bugs with the test stand-ins and rank findings by impact. Report before changing code. Then fix them using the [testing rules](../AGENTS.md#testing). |
 | Retro | Review the session for wrong assumptions, wasted tool calls and slow progress. Propose changes to `AGENTS.md`, docs, checks or skills, and apply only the approved ones. |
 

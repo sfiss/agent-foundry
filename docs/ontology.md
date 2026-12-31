@@ -1,6 +1,6 @@
 # Ontology
 
-The terms AgentFoundry uses, what each one means, and how they relate. **Status** says whether a term names something that exists today or a planned concept. Paseo terms follow the [Paseo spec](paseo.spec.md); its glossary wins where Paseo is concerned.
+The terms AgentFoundry uses, what each one means, and how they relate. **Status** says whether a term names something that exists today or a planned concept. [Paseo's glossary](https://github.com/getpaseo/paseo/blob/main/docs/glossary.md) wins for Paseo terms.
 
 ## Relationships
 
@@ -79,14 +79,14 @@ flowchart TD
 
 | Term | Meaning | Paseo term | Status |
 |---|---|---|---|
-| **Orchestration layer** | Starts, monitors, steers and resumes agent sessions across harnesses. Replaceable. Never provisions sandboxes. | — | Planned: Paseo |
-| **Daemon** | The orchestration server process. One per sandbox, where agent sessions run as its children, plus the control daemon. | Daemon | Planned |
-| **Client** | A user interface to daemons: browser, desktop app, phone or CLI. | Device, app | Planned |
-| **Paseo host** | A connection to a daemon saved by a client. Not a machine. | Host | Planned |
-| **Connected host** | A connection to a daemon saved by another daemon, which can then route work there. One-way, one hop. | Connected host | Target: control daemon → sandbox daemons. Between sandboxes: [backlog](backlog.md#cross-project-delegation) |
-| **Control daemon** | A daemon on the host machine that runs no agents. Every client's single Paseo host; reaches sandbox daemons as connected hosts and manages sandboxes through `af`. | — | [Target](paseo.spec.md#target-architecture) |
-| **Paseo project** | A directory registered on one daemon, grouping its workspaces: a sandbox's workdir. Narrower than a project, which has one Paseo project per sandbox. | Project | PoC |
-| **Workspace** | One working directory in a Paseo project where agent sessions run: the workdir or a worktree. | Workspace | PoC |
+| **Orchestration layer** | Starts, monitors, steers and resumes agent sessions across harnesses. Replaceable. Never provisions sandboxes. | — | Paseo |
+| **Daemon** | The orchestration server process. One per sandbox, where agent sessions run as its children, plus the control daemon. | Daemon | Exists |
+| **Client** | A user interface to daemons: browser, desktop app, phone or CLI. | Device, app | Exists |
+| **Paseo host** | A connection to a daemon saved by a client. Not a machine. | Host | Exists |
+| **Connected host** | A connection to a daemon saved by another daemon, which can then route work there. One-way, one hop. | Connected host | Control daemon → sandbox daemons: exists. Between sandboxes: [backlog](backlog.md#cross-project-delegation) |
+| **Control daemon** | A daemon on the host machine that runs no agents. Every client's single Paseo host; reaches sandbox daemons as connected hosts and manages sandboxes through `af`. | — | [Exists](architecture.md#orchestration) |
+| **Paseo project** | A directory registered on one daemon, grouping its workspaces: a sandbox's workdir. Narrower than a project, which has one Paseo project per sandbox. | Project | Exists |
+| **Workspace** | One working directory in a Paseo project where agent sessions run: the workdir or a worktree. | Workspace | Exists |
 | **Agent profile** | A saved launch preset: harness, model, mode and instructions. A persona is translated into one. | Agent profile | Planned |
 | **Coordinator** | An agent session that splits a task and delegates to subagents in the same sandbox. A role, not a separate sandbox. | — | Planned |
 | **Subagent** | An agent session started by another agent session. | Subagent | Planned |

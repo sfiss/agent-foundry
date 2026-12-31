@@ -6,7 +6,7 @@ AgentFoundry runs agents and development tools in Docker SBX while keeping proje
 
 ## Project status
 
-**Working local CLI.** AgentFoundry runs on Apple silicon macOS with Docker SBX. `af` also runs on Linux, untested with real SBX. The `af` command provisions and reuses sandboxes. `--with` selects bundled kits for pinned Codex and Claude Code releases and VS Code Remote SSH, and agent logins and sessions persist on the host. Run agents in the SBX terminal, over SSH or in VS Code, with a worktree per task. The [implementation plan](docs/implementation-plan.md) tracks a clean rebuild from Git and remote mode.
+**Working local CLI.** AgentFoundry runs on Apple silicon macOS with Docker SBX. `af` also runs on Linux, untested with real SBX. The `af` command provisions and reuses sandboxes. `--with` selects bundled kits for pinned Codex and Claude Code releases and VS Code Remote SSH, and agent logins and sessions persist on the host. Run agents in the SBX terminal, over SSH or in VS Code, with a worktree per task.
 
 Start with [Use cases and CLI usage](docs/usage.md#use-cases). The guide covers [host setup and PATH](docs/usage.md#host-setup), [choosing tools](docs/usage.md#choose-tools), [sign-in](docs/usage.md#sign-in-to-the-agents), [GitHub access](docs/usage.md#connect-to-github), and [sandbox recreation](docs/usage.md#resume-and-manage).
 
@@ -31,6 +31,5 @@ Both modes use the same paths inside the sandbox and keep saved project files on
 ## Explore the design
 
 - [Workspace architecture](docs/architecture.md) explains mounts, isolation, credentials, and session boundaries.
-- [Validation plan](docs/validation-plan.md) records the verified baseline and tracks remaining checks.
-- [Contributing](docs/contributing.md) describes the commit message convention and enforcement.
-- [Backlog](docs/backlog.md) tracks deferred ideas.
+- [Contributing](docs/contributing.md) describes the workflow, tests and commit messages.
+- [Backlog](docs/backlog.md) tracks open work.
