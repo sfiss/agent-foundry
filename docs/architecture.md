@@ -75,7 +75,7 @@ Each agent kit owns its harness's system configuration file:
 
 - **Content:** only settings every sandbox needs. Personal settings belong in the data directory.
 - **Ownership:** no other kit ships these paths. Another kit adds Claude Code settings as its own file in `/etc/claude-code/managed-settings.d/`; Codex settings go in the `foundry-codex` file.
-- **Commit authors:** both files set `GIT_AUTHOR_NAME` and `GIT_AUTHOR_EMAIL` for the commands the agent runs. One VM can run both agents, so a sandbox-wide variable cannot tell them apart. See [commit authors](usage.md#commit-authors).
+- **Commit authors:** both files set `GIT_AUTHOR_NAME` and `GIT_AUTHOR_EMAIL` for the commands the agent runs, to `Claude Code <noreply@anthropic.com>` or `Codex <noreply@openai.com>`. One VM can run both agents, so a sandbox-wide variable cannot tell them apart. The committer stays the identity in the Git configuration. Amending or rebasing keeps the original author.
 
 ### Lifecycle
 
@@ -100,7 +100,7 @@ Open the mounted workdir in the editor or agent session. Agents run in the SBX t
 
 ## Orchestration
 
-Proof of concept. [Paseo](paseo.spec.md) manages agent sessions across sandboxes from one client. `af` keeps provisioning.
+[Paseo](https://paseo.sh/) manages agent sessions across sandboxes from one client. `af` keeps provisioning: it never starts sessions, and Paseo changes sandboxes only by running `af`.
 
 ```mermaid
 flowchart LR
@@ -122,7 +122,39 @@ flowchart LR
 | Connected host | `af` registers a sandbox created `--with paseo` once, by its SSH name, and `af rm` removes it. The control daemon pins its identity and reconnects after restarts and `--recreate`. | The control daemon's host list |
 | Client | Connects only to the control daemon and reaches each sandbox as a routed host, one hop. | None |
 
-Sandbox daemons never connect to each other or to the host. The kit pins an exact Paseo version; the control daemon runs that one or a later patch release, since Paseo Desktop updates itself.
+Sandbox daemons never connect to each other or to the host. The kit pins an exact Paseo version; the control daemon runs that one or a later patch release, since Paseo Desktop updates itself. See [Update Paseo](contributing.md#update-paseo).
+
+### No agents on the host
+
+An agent runs as a child of the daemon that creates it, so the control daemon must refuse every launch. Two layers do so independently:
+
+1. **Providers off:** `af setup paseo` disables each provider, and the client offers none.
+2. **Refusal hook:** the `af` plugin's `agent.open.before` hook refuses every launch, including through a provider that a Paseo update adds. The plugin is required, so the daemon does not start without it.
+
+Launches on a connected host do not pass the control daemon's hook. Sandbox daemons have no connected hosts, so an agent cannot reach another sandbox or the host through Paseo.
+
+### Plugin
+
+- **One interface:** the plugin runs `af` and reads [`af ls --json`](usage.md#list-sandboxes-for-programs). It knows nothing about SBX.
+- **Config:** `af setup paseo` records `af`'s path, the launch directory and a PATH, because Paseo Desktop starts with a minimal one.
+- **Jobs:** create and remove run in the background with their output kept in memory, so a plugin reload forgets past runs but no sandboxes.
+- **Permission:** every call needs `daemon.manage`, the owner's permission.
+
+### Decisions and risks
+
+| Choice | Reason |
+|---|---|
+| One daemon per sandbox | The sandbox is the trust boundary. A single host daemon that wraps each launch into a sandbox would run terminals, Git and worktrees on the host, across projects. |
+| Reach daemons over SSH | Uses SBX's SSH access, with no open port or relay. |
+| Own kit instead of the [community kit](https://github.com/Skycoder42/paseo-sbx) | Pinned lockfile, our data paths, no install scripts and no automatic plugin installs. |
+| Daemon started by the kit's boot hook | SBX runs it on create and on every start, also when SSH starts the sandbox. On first boot it runs before `af` writes `/etc/sandbox-persistent.sh`, so it takes its paths from kit arguments. |
+
+| Remaining risk | Handling |
+|---|---|
+| A host process can reach the control daemon's port and drive agents in every sandbox | Same trust as the host user, who can SSH into each. On a shared host, set a daemon password. |
+| The plugin runs with the host user's rights | Own reviewed code. Limit what remote clients may call before allowing them. |
+| Agents in one sandbox can drive each other through its daemon | Accepted inside the trust boundary. Use separate sandboxes for untrusted work. |
+| Paseo homes hold credentials and history | Treat the data directory and the host's `~/.paseo` as credentials. |
 
 ## Model access and observability
 
@@ -150,6 +182,4 @@ flowchart LR
 | Human access | SBX terminal and SSH | Use the same mounted project paths over either connection. |
 | Automation | `af` and the SBX CLI | Automate provisioning and sign-in while keeping native lifecycle commands. |
 | Credentials | Native agent browser sign-in | Keep each login in its sandbox's data directory and retain it across stops and recreation. |
-| Orchestration, PoC | Paseo | One client for sessions in every sandbox; provisioning stays in `af`. |
-
-The [agent workflow](usage.md#agent-workflow) covers worktrees, handoffs and services. The [Paseo spec](paseo.spec.md) owns the orchestration design and its open questions. The [implementation plan](implementation-plan.md) tracks open work.
+| Orchestration | Paseo | One client for sessions in every sandbox; provisioning stays in `af`, so Paseo can be replaced. See the [comparison](../.ideas/agent-foundry.orchestrator-comparison.v2.md). |
