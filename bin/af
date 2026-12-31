@@ -734,7 +734,7 @@ setup_paseo() {
     providers=$(paseo provider ls --json | jq -c 'map({key: .provider, value: {enabled: false}}) | from_entries') ||
         fail "Cannot list the local Paseo daemon's providers."
 
-    # The plugin reads this at every create, from its own data directory.
+    # The plugin reads this at every use, from its own data directory.
     config="$home/plugin-data/af/af.json"
     mkdir -p "${config%/*}"
     jq -n --arg afPath "$dir/af" --arg launchDir "$(pwd -P)" --arg path "$path" \

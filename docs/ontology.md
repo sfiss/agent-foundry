@@ -40,7 +40,7 @@ flowchart TD
 | Term | Meaning | Status |
 |---|---|---|
 | **Host machine** | The trusted workstation or server that runs `af`, SBX and the developer's tools. Never runs agents. Say "host machine" when "host" could mean a Paseo host. | Exists |
-| **`af`** | The provisioning CLI. Creates, reuses and recreates sandboxes, prepares their host directories and applies host-side settings such as the GitHub token. | Exists |
+| **`af`** | The provisioning CLI. Creates, reuses, recreates, lists and removes sandboxes, prepares their host directories and applies host-side settings such as the GitHub token. | Exists |
 | **Launch directory** | Where `af` runs. Relative project paths and `af-mounts/` resolve from it. | Exists |
 | **Project** | A body of work with one project directory, usually a Git repository. Its name comes from the directory's basename. | Exists |
 | **Project directory** | The developer's folder passed to `af`. Mounted directly in collaboration mode, cloned from in delegation mode. | Exists |
@@ -84,7 +84,7 @@ flowchart TD
 | **Client** | A user interface to daemons: browser, desktop app, phone or CLI. | Device, app | Planned |
 | **Paseo host** | A connection to a daemon saved by a client. Not a machine. | Host | Planned |
 | **Connected host** | A connection to a daemon saved by another daemon, which can then route work there. One-way, one hop. | Connected host | Target: control daemon → sandbox daemons. Between sandboxes: [backlog](backlog.md#cross-project-delegation) |
-| **Control daemon** | A daemon on the host machine that runs no agents. Every client's single Paseo host; reaches sandbox daemons as connected hosts and creates sandboxes through `af`. | — | [Target](paseo.spec.md#target-architecture) |
+| **Control daemon** | A daemon on the host machine that runs no agents. Every client's single Paseo host; reaches sandbox daemons as connected hosts and manages sandboxes through `af`. | — | [Target](paseo.spec.md#target-architecture) |
 | **Paseo project** | A directory registered on one daemon, grouping its workspaces: a sandbox's workdir. Narrower than a project, which has one Paseo project per sandbox. | Project | PoC |
 | **Workspace** | One working directory in a Paseo project where agent sessions run: the workdir or a worktree. | Workspace | PoC |
 | **Agent profile** | A saved launch preset: harness, model, mode and instructions. A persona is translated into one. | Agent profile | Planned |

@@ -10,7 +10,7 @@ Pick this up when the first remote-only project needs it. Private Git authentica
 
 Today each project gets one sandbox per mode, named `<project>-collab` or `<project>-delegate`, and each sandbox gets its own Paseo host.
 
-- **Several sandboxes per project:** let `af` take a sandbox name, for parallel environments with different kits, policies or trust levels for the same project.
+- **Several sandboxes per project:** let `af` take a sandbox name, for parallel environments with different kits, policies or trust levels for the same project. Then revisit whether `af rm` and the other commands select a sandbox by project and mode, as now, or by name.
 - **One sandbox per mode:** check whether separate sandboxes for collaboration and delegation are worth it. The mode changes only where the workdir comes from, and the host machine rarely edits the project while agents work.
 - **Collaboration mode:** check whether it is needed at all, given delegation plus the shared persistent directory and VS Code over SSH.
 

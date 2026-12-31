@@ -38,7 +38,9 @@ It turns the local daemon into the control daemon, which runs no agents:
 
 `af setup paseo` checks the tools, the daemon, its version and any installed `af` plugin before changing anything. Run it again after pulling plugin changes, which reloads the plugin, to change the directory, or after moving one of those tools. Check the result with `paseo provider ls` and `paseo plugin ls`.
 
-To create a sandbox, open **Sandboxes** in the Paseo sidebar, enter a project directory, choose the mode and tools, and select **Create**. The plugin runs `af --with paseo` with the chosen tools and streams its output. `af` registers the new sandbox, which then appears as a host. A run continues when you leave the screen, and **Runs** shows its output again. Quitting Paseo Desktop stops its daemon and can interrupt a running `af`; run the same create again. A plugin reload or daemon restart forgets past runs, not their sandboxes.
+**Sandboxes** in the Paseo sidebar lists the sandboxes of that directory. **Details** shows one with its folders and tools, and [removes](#remove-a-sandbox) it after a confirmation.
+
+To create one, select **New**, enter a project directory, choose the mode and tools, and select **Create**. The plugin runs `af --with paseo` with the chosen tools and streams its output. `af` registers the new sandbox, which then appears as a host. A run continues when you leave the screen, and **Runs** shows its output again. Quitting Paseo Desktop stops its daemon and can interrupt a running `af`; run the same create again. A plugin reload or daemon restart forgets past runs, not their sandboxes.
 
 ### Add `af` to PATH
 
@@ -168,6 +170,39 @@ af --mode collaboration --recreate --with claude,codex,vscode ./agent-foundry
 ```
 
 `--recreate` removes the existing VM without another prompt, including its running sessions and other VM-local files. The host workdir, persistent directory and data directory survive, so agent logins and saved sessions carry over. Sandboxes without a recorded selection require `--with`. If creating the replacement fails, `af` keeps the new selection and prints the command to retry. If the sandbox is absent, `af` creates it normally.
+
+### Remove a sandbox
+
+Run this from the same launch directory, with the mode it was created with:
+
+```sh
+af rm --mode collaboration ./project-a
+```
+
+| Removed, without a prompt | Kept |
+|---|---|
+| The sandbox, its running sessions, VM-local files and sandbox-scoped secrets | The project directory and everything in `af-mounts/`, with worktrees, logins and sessions |
+| Its host on the local Paseo daemon | The recorded tool selection, so the next `af` run restores the same sandbox |
+
+- If Paseo is not running, `af` removes the sandbox and asks for another run later, which removes the host. The same command clears a host left over from `sbx rm`.
+- `af` refuses a sandbox of the same name from another launch directory.
+- It also works after the project directory is deleted.
+
+### List sandboxes for programs
+
+`af ls --json` prints an array of the sandboxes created from the current directory. The format is `af`'s own and hides the sandbox runtime:
+
+| Field | Value |
+|---|---|
+| `name`, `project`, `mode` | Sandbox name, absolute project directory, and `collaboration` or `delegation` |
+| `status` | `running`, `stopped`, `unknown`, or `missing` when only its Paseo host is left |
+| `created` | Timestamp, or `null` when missing |
+| `tools` | Recorded selection, or `null` without a record |
+| `paseo` | `online`, `offline`, `none` when it is not a host, or `unknown` when Paseo cannot be reached |
+| `folders` | Host paths of `workdir`, `persistent` and `data` |
+| `connect` | Command that opens a shell in the sandbox |
+
+### Stale locks
 
 If a setup was interrupted and reports a stale lock, check that no `af` process is using the reported directory, then remove the empty lock with `rmdir` and retry.
 

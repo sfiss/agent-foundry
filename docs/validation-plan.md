@@ -45,6 +45,12 @@ The [commit authors](usage.md#commit-authors) (`d6d2d79`) were exercised in a th
 | Codex | A commit from a shell had Codex as author and the human as committer. VS Code and Paseo were not tried. |
 | Human | A commit from a sandbox shell, without an agent, had the human as author and committer. |
 
+Open on the host: `af ls`, `af rm` and the plugin's list, details and remove views. With stand-ins for `sbx` and `ssh`, a 0.23.0 daemon in a container listed, created and removed a sandbox through the plugin's RPCs.
+
+- [ ] Run [`test/host-smoke`](../test/host-smoke) with Paseo Desktop open.
+- [ ] In the app, create a throwaway sandbox, open its details, cancel a removal, then confirm it. The sandbox leaves the overview and the host list, and its folders stay.
+- [ ] Remove another with `sbx rm --force`. The overview shows it as missing, and **Remove** clears it.
+
 ## Before dogfooding
 
 - [ ] Setup uses only the documented host prerequisites and changes. Agent backends, project dependencies and services run inside the sandbox.

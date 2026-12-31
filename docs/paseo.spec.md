@@ -185,7 +185,7 @@ Provisioning stays in `af`, on the host machine, because only the host machine c
 |---|---|---|
 | 1. By hand (milestones 1–2) | A person runs `af`, which registers the sandbox's daemon as a connected host when the host has the `paseo` CLI | `--with paseo` |
 | 2. Plugin creates (milestone 3) | An RPC of the `af` plugin runs `af <path> --with paseo`, which registers the new sandbox | Plugin |
-| 3. Full machine interface (after the PoC) | `af ls`, `af status`, `af up`, `af rm`, each with `--json`, behind a "Sandboxes" screen. Removing a sandbox also removes its connected host. | New subcommands |
+| 3. Full machine interface (after the PoC) | `af ls`, `af status`, `af up`, `af rm`, each with `--json`, behind a "Sandboxes" screen. Removing a sandbox also removes its connected host. `af ls --json`, `af rm` and the screen exist; `status`, `up` and `af rm --json` wait until something needs them. | New subcommands |
 
 **Rejected topology:** one daemon on the host machine wrapping each agent launch into a sandbox with a launch wrap such as `sbx exec`. The daemon's terminals, Git operations and worktrees would then run on the host machine, and one daemon would span trust domains.
 
@@ -239,8 +239,10 @@ kits/foundry-paseo/
 - **Setup:** `af setup paseo` applies both refusal layers, installs or reloads the plugin from the checkout, marks it required, and writes the plugin's config. The app's settings screens play no part. It checks the running daemon, its version and an existing plugin's source first.
 - **Connected hosts:** one per sandbox, `ssh://<sandbox>.sbx`, which relies on `sbx setup ssh` on the host machine.
 - **Plugin:** our `af` plugin carries the refusal hook from milestone 2 and the provisioning from milestone 3, versioned in this repository and typechecked by `make check`.
-  - Config: `af.json` in the plugin's data directory, `<PASEO_HOME>/plugin-data/af`, with the `af` path, the launch directory `af` runs in, and the PATH it gets, since Paseo Desktop starts with a minimal one. That PATH holds only the folders of the commands `af` runs, then the system folders. 0.23.0's CLI cannot write plugin settings, so `af` writes this file and the plugin reads it at every create.
-  - `sandbox.create` starts `af --mode <mode> --with <tools>,paseo <project>` as a background job and returns its ID. `sandbox.jobs.list` lists jobs; the `sandbox.job.watch` subscription replays a job's output, streams it live and closes when `af` exits. Subscriptions do not replay missed events, so the plugin keeps each job's output, capped at 512 KiB, in memory.
+  - Config: `af.json` in the plugin's data directory, `<PASEO_HOME>/plugin-data/af`, with the `af` path, the launch directory `af` runs in, and the PATH it gets, since Paseo Desktop starts with a minimal one. That PATH holds only the folders of the commands `af` runs, then the system folders. 0.23.0's CLI cannot write plugin settings, so `af` writes this file and the plugin reads it at every use.
+  - `sandbox.create` starts `af --mode <mode> --with <tools>,paseo -- <project>` as a background job and returns its ID. `sandbox.jobs.list` lists jobs; the `sandbox.job.watch` subscription replays a job's output, streams it live and closes when `af` exits. Subscriptions do not replay missed events, so the plugin keeps each job's output, capped at 512 KiB, in memory.
+  - `sandbox.list` returns [`af ls --json`](usage.md#list-sandboxes-for-programs), whose format `af` defines, so the plugin knows nothing about SBX. `sandbox.remove` starts `af rm` as a job, like a create.
+  - One screen holds the overview, details and create views, chosen by its URL parameters. Removal is confirmed there, since `af rm` does not ask.
   - Every RPC needs `daemon.manage`, the owner's permission. Who may create sandboxes from a remote client is outside the PoC.
 
 ### Paseo configuration
@@ -297,7 +299,8 @@ kits/foundry-paseo/
 ### After the PoC
 
 - [ ] Agent profiles for the first personas, then a persona registry in the repository.
-- [ ] Provisioning stage 3: `af ls`, `status`, `up` and `rm` with `--json`, and a "Sandboxes" screen.
+- [x] Provisioning stage 3, first part: `af ls --json`, `af rm`, and a "Sandboxes" screen with overview, details and removal.
+- [ ] Provisioning stage 3, rest: `af status` and `af up`, when needed.
 - [ ] Phone access through the relay or Tailscale.
 - [ ] Decide the long-term client.
 - [ ] Review supply-chain promotion for Paseo updates: lockfile diff, provenance, a waiting period, with the kit and control daemon bumped together.
