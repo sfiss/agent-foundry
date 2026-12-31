@@ -40,6 +40,15 @@ Open questions:
 - Can a required `agent.open.before` hook refuse every agent launch, including after crashes and plugin failures?
 - How does a phone authenticate to the control daemon, and what may it do there?
 
+## Full host setup
+
+Let `af setup`, with no target, run every [host setup](usage.md#host-setup) step that `af` can own, so a new host needs one command after installing the tools.
+
+- **SBX:** mainly `sbx setup ssh`, plus checking `sbx login`.
+- **Paseo:** run [`af setup paseo`](usage.md#paseo) when `paseo` is installed, and skip it otherwise.
+- **Safe to rerun:** check everything before changing anything, as `af setup paseo` does.
+- **Open:** whether `af` installs missing tools or only names them, and how to handle the browser sign-in of `sbx login`.
+
 ## Cross-project delegation
 
 Let agents in one project's sandbox communicate with agents in another project's sandbox. Until then, the host machine copies Markdown handoffs between persistent directories.
