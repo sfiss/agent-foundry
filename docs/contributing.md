@@ -8,13 +8,15 @@ Every change goes through a pull request that a human merges. Agents never push 
 2. Run `make check`, commit and push the branch.
 3. Open a pull request with `gh pr create` and a [description](#pull-request-descriptions).
 4. A human reviews and merges it with **Create a merge commit**, which keeps the pull request as a unit, or **Rebase and merge**, for a straight history. Both keep each commit and its author. Keep the merge commit's title as the pull request's Conventional Commit title, since the commit policy checks it.
-5. Update `main` and delete the branch. After a rebase merge the commits on `main` have new hashes, so `git branch -d` refuses; check that the pull request is merged, then force the deletion:
+5. Remove the task's worktree and branch, and update `main`. After a rebase merge the commits on `main` have new hashes, so `git branch -d` refuses; check that the pull request is merged, then force the deletion. Run this from the project checkout, which stays on `main`:
 
    ```sh
    gh pr view <branch> --json state --jq .state   # MERGED
-   git switch main && git pull --ff-only
+   git worktree remove "$wt/<task>"               # if the task had a worktree
    git branch -D <branch>
    git push origin --delete <branch>              # unless GitHub deleted it
+   git fetch --prune
+   git pull --ff-only                             # only on a clean main
    ```
 
    To have GitHub delete merged branches, turn on **Automatically delete head branches** under **Settings > General**.
