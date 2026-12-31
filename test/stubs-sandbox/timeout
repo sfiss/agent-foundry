@@ -1,0 +1,10 @@
+#!/usr/bin/env python3
+"""Stand-in for timeout inside a sandbox: allows one second instead of the given limit, so a test of
+a daemon that never starts ends quickly. Exits 124 on timeout, as timeout does."""
+import subprocess
+import sys
+
+try:
+    sys.exit(subprocess.run(sys.argv[2:], timeout=1).returncode)
+except subprocess.TimeoutExpired:
+    sys.exit(124)

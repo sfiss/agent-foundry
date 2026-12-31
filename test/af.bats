@@ -446,17 +446,24 @@ paseo_projects() {
     [ "$status" -eq 0 ]
     [[ $output == *"Paseo:     Register with: paseo host add ssh://proj.sbx --label proj"$'\n'"           Added $workspace/proj as a project on the sandbox's Paseo daemon."* ]] || false
     [ "$(paseo_projects proj)" = "$work/proj git" ]
+    # Registers once the daemon answers, instead of retrying the registration.
+    [ "$(grep -c '^sandbox paseo project create' "$AFT_STATE/calls")" -eq 1 ]
     serve https://github.com/acme/widget.git "$work/proj"
     af create clone https://github.com/acme/widget.git --with paseo
     [ "$status" -eq 0 ]
     [ "$(paseo_projects widget)" = "$mounts/sandboxes/widget/workdir git" ]
 }
 
-@test "a sandbox daemon that does not start does not fail af" {
+@test "a sandbox daemon that does not start, or refuses the project, does not fail af" {
     AFT_SANDBOX_PASEO_DOWN=always af create empty notes --with paseo
     [ "$status" -eq 0 ]
-    [[ $output == *"Cannot add $workspace/notes as a project on the sandbox's Paseo daemon. Add it in the app, or run in the sandbox: paseo project create $workspace/notes"* ]] || false
+    [[ $output == *"The sandbox's Paseo daemon did not start within a minute. Add $workspace/notes in the app, or run in the sandbox: paseo project create $workspace/notes"* ]] || false
+    [ "$(grep -c '^sandbox paseo project create' "$AFT_STATE/calls")" -eq 0 ]
     [ ! -e "$AFT_STATE/notes.paseo-projects.json" ]
+    AFT_SANDBOX_PASEO_ERROR='Directory is busy' af create empty notes
+    [ "$status" -eq 0 ]
+    [[ $output == *"Cannot add $workspace/notes as a project on the sandbox's Paseo daemon: Error: Directory is busy. Add it in the app, or run in the sandbox: paseo project create $workspace/notes"* ]] || false
+    [ "$(grep -c '^sandbox paseo project create' "$AFT_STATE/calls")" -eq 1 ]
 }
 
 @test "a sandbox without paseo is not registered, and a stopped daemon does not fail af" {

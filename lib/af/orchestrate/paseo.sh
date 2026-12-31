@@ -41,21 +41,24 @@ orchestrator_register() {
     fi
 }
 
-# Register a directory as a project on the sandbox's own daemon, waiting up to a minute for it to
-# start after boot. Paseo returns the existing project for a known directory, so running it again
-# is safe. Prints the summary line: orchestrator_add_project <sandbox> <directory in the sandbox>
+# Register a directory as a project on the sandbox's own daemon. First waits until the daemon,
+# which starts in the background at boot, answers, for at most a minute. Paseo returns the existing
+# project for a known directory, so running it again is safe.
+# Prints the summary line: orchestrator_add_project <sandbox> <directory in the sandbox>
 orchestrator_add_project() {
-    local dir
-    dir=$(printf '%q' "$2")
-    if provision_exec "$1" ". /etc/sandbox-persistent.sh 2>/dev/null
-        i=0
-        until paseo project create $dir >/dev/null 2>&1; do
-            i=\$((i + 1)); [ \$i -lt 30 ] || exit 1
-            sleep 2
-        done" >/dev/null 2>&1; then
+    local hint="run in the sandbox: paseo project create $2" error status=0
+    # shellcheck disable=SC2016 # Expanded in the sandbox.
+    error=$(provision_exec "$1" '. /etc/sandbox-persistent.sh 2>/dev/null
+        timeout 60 sh -c '"'"'until paseo daemon status --json 2>/dev/null |
+            grep -q "\"connectedDaemon\": *\"reachable\""; do sleep 1; done'"'"' || exit 124
+        paseo project create '"$(printf '%q' "$2")"' 2>&1 >/dev/null' 2>&1) || status=$?
+    if [[ $status -eq 0 ]]; then
         printf 'Added %s as a project on the sandbox'"'"'s Paseo daemon.' "$2"
+    elif [[ $status -eq 124 ]]; then
+        printf 'The sandbox'"'"'s Paseo daemon did not start within a minute. Add %s in the app, or %s' "$2" "$hint"
     else
-        printf 'Cannot add %s as a project on the sandbox'"'"'s Paseo daemon. Add it in the app, or run in the sandbox: paseo project create %s' "$2" "$2"
+        printf 'Cannot add %s as a project on the sandbox'"'"'s Paseo daemon: %s. Add it in the app, or %s' \
+            "$2" "${error%%$'\n'*}" "$hint"
     fi
 }
 
