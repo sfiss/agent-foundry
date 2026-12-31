@@ -103,8 +103,10 @@ if [[ $control == true ]]; then
     step "Check that the host's Paseo daemon reaches it"
     [[ $output == *"Registered $sandbox on the local Paseo daemon."* ]] ||
         die "af did not register $sandbox:"$'\n'"$output"
-    [[ $(paseo --version) == "$(in_sandbox paseo --version)" ]] ||
-        die "The host's Paseo version differs from the kit's."
+    host_version=$(paseo --version)
+    kit_version=$(in_sandbox paseo --version)
+    [[ ${host_version%.*} == "${kit_version%.*}" ]] ||
+        die "The host runs Paseo $host_version, but the kit has $kit_version."
     for _ in $(seq 30); do
         [[ $(paseo_registrations) == *" online" ]] && break
         sleep 2

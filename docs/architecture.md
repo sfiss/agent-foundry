@@ -122,7 +122,7 @@ flowchart LR
 | Connected host | `af` registers a sandbox created `--with paseo` once, by its SSH name, and `af rm` removes it. The control daemon pins its identity and reconnects after restarts and `--recreate`. | The control daemon's host list |
 | Client | Connects only to the control daemon and reaches each sandbox as a routed host, one hop. | None |
 
-Sandbox daemons never connect to each other or to the host. Kit and control daemon run the same pinned Paseo version.
+Sandbox daemons never connect to each other or to the host. The kit pins an exact Paseo version; the control daemon runs that one or a later patch release, since Paseo Desktop updates itself.
 
 ## Model access and observability
 
