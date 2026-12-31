@@ -217,6 +217,8 @@ host_files() {
     [ "$(paseo_hosts)" = "other-collab proj-delegate" ]
     [ "$(host_files)" = "$before" ]
     [[ $output == *"$mounts/proj-collab_data"* ]] || false
+    # SBX's own message stays hidden.
+    [ "$(grep -c 'Removed sandbox' <<< "$output")" -eq 1 ]
     # The kept record restores the tools.
     af --mode collaboration ./proj
     [[ $status -eq 0 && $output == *"With:       claude,paseo"* ]] || false
@@ -287,7 +289,7 @@ host_files() {
     with_paseo
     af --mode collaboration --with paseo ./proj
     AFT_FAIL_RM=1 af rm --mode collaboration ./proj
-    [ "$status" -eq 1 ]
+    [[ $status -eq 1 && $output == *"sbx stub: rm failed"* ]] || false
     [ "$(paseo_hosts)" = "proj-collab" ]
     AFT_FAIL_HOST_RM=1 af rm --mode collaboration ./proj
     [ "$status" -eq 1 ]

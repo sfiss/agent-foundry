@@ -798,7 +798,7 @@ run_login() {
 # Remove the sandbox and its registrations on the host's Paseo daemon. Host files stay.
 # remove_sandbox <recorded_tools>
 remove_sandbox() {
-    local exists=false other=delegation other_sandbox="$project-delegate" hosts='' ids='' id path
+    local exists=false other=delegation other_sandbox="$project-delegate" hosts='' ids='' id path removal
     local paseo_note='' again
     again="af rm --mode $mode_name $(printf '%q' "$project_arg")"
     if [[ -f $source_record ]]; then check_source; fi
@@ -821,7 +821,9 @@ remove_sandbox() {
     fi
 
     if [[ $exists == true ]]; then
-        sbx rm --force "$sandbox" || fail "Cannot remove sandbox $sandbox. Nothing else was changed."
+        # Show SBX's own messages only when it fails.
+        removal=$(sbx rm --force "$sandbox" 2>&1) ||
+            fail "Cannot remove sandbox $sandbox. Nothing else was changed."$'\n'"$removal"
         printf 'Removed sandbox %s.\n' "$sandbox"
     fi
     for id in $ids; do

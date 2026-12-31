@@ -44,6 +44,7 @@ elif args[0] == "rm":
     if os.environ.get("AFT_FAIL_RM"):
         sys.exit("sbx stub: rm failed")
     os.remove(path(args[-1]))
+    print("Removed sandbox " + args[-1])
 elif args[0] == "create":
     if os.environ.get("AFT_FAIL_CREATE"):
         sys.exit("sbx stub: create failed")
