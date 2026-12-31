@@ -705,7 +705,7 @@ run_login() {
             ;;
         *) fail "No login command for agent: $login_agent" ;;
     esac
-    printf '\nOpen the sign-in link on this Mac when %s prints it.\n' "$label"
+    printf '\nOpen the sign-in link in a browser on this machine when %s prints it.\n' "$label"
     exec env -u SSH_AUTH_SOCK ssh "${ssh_options[@]}" "$sandbox.sbx" \
         ". /etc/sandbox-persistent.sh; if ! command -v $login_agent >/dev/null; then echo \"$label is missing from this sandbox. Recreate it with --with $login_agent.\" >&2; exit 127; fi; exec $command"
 }
