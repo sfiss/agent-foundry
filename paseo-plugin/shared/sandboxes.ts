@@ -64,6 +64,13 @@ export const listSandboxes = defineRpc({
   output: z.array(sandbox),
 });
 
+// Replaces the sandbox with these tools, keeping its mode, source and host folders.
+export const recreateSandbox = defineRpc({
+  name: "sandbox.recreate",
+  input: z.object({ name: z.string(), tools: z.array(z.enum(tools)) }),
+  output: z.object({ jobId: z.string() }),
+});
+
 export const removeSandbox = defineRpc({
   name: "sandbox.remove",
   input: sandbox.pick({ name: true }),

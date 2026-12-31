@@ -6,6 +6,7 @@ import {
   listJobs,
   listSandboxes,
   readConfig,
+  recreateSandbox,
   removeSandbox,
   watchJob,
   type CreateInput,
@@ -18,11 +19,15 @@ function expandHome(path: string): string {
 
 // Options first, then the mode and its source after --, so a source cannot pass as an option.
 function createArgs({ mode, source, name, project, branch, tools }: CreateInput): string[] {
-  const args = ["create", "--with", [...tools, "paseo"].join(",")];
+  const args = ["create", "--with", withPaseo(tools)];
   if (name) args.push("--name", name);
   if (project) args.push("--project", project);
   if (branch && mode === "clone") args.push("--branch", branch);
   return [...args, "--", mode, mode === "local" ? expandHome(source) : source];
+}
+
+function withPaseo(tools: string[]): string {
+  return [...tools, "paseo"].join(",");
 }
 
 export default function contribute(server: PluginServerContext) {
@@ -44,6 +49,9 @@ export default function contribute(server: PluginServerContext) {
   });
   server.handle(listSandboxes, () => readSandboxes(loadConfig(server.dataDir)));
   server.handle(createSandbox, (input) => jobs.start(loadConfig(server.dataDir), createArgs(input)));
+  server.handle(recreateSandbox, ({ name, tools }) =>
+    jobs.start(loadConfig(server.dataDir), ["create", "--recreate", "--with", withPaseo(tools), "--", name]),
+  );
   server.handle(removeSandbox, ({ name }) => jobs.start(loadConfig(server.dataDir), ["rm", name]));
   server.handle(listJobs, () => jobs.list());
   server.handle(watchJob, (input, context) => jobs.watch(input, context));

@@ -1,9 +1,9 @@
 import { useRpc } from "@getpaseo/plugin/client";
-import { Modal, SettingsAction, SettingsCard, SettingsRow, SettingsSection } from "@getpaseo/plugin/client/ui";
+import { Modal, SettingsAction, SettingsCard, SettingsRow, SettingsSection, SettingsSwitch } from "@getpaseo/plugin/client/ui";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { Text } from "react-native";
-import { removeSandbox, type Sandbox } from "../shared/sandboxes";
+import { recreateSandbox, removeSandbox, tools, type Sandbox } from "../shared/sandboxes";
 import { JobOutput } from "./runs";
 import { BackRow, statusLabels, useSandboxes, type ViewProps } from "./view";
 
@@ -18,10 +18,11 @@ export function Detail({ name, theme, open }: ViewProps & { name: string }) {
   const sandboxes = useSandboxes();
   const sandbox = sandboxes.data?.find((item) => item.name === name);
   const [jobId, setJobId] = useState<string>();
-  const [removing, setRemoving] = useState(false);
+  // Set while a recreate or remove started here runs, so only one runs at a time.
+  const [busy, setBusy] = useState(false);
   const started = (id: string) => {
     setJobId(id);
-    setRemoving(true);
+    setBusy(true);
   };
 
   return (
@@ -30,7 +31,7 @@ export function Detail({ name, theme, open }: ViewProps & { name: string }) {
       {sandbox ? (
         <>
           <Info sandbox={sandbox} />
-          <Actions sandbox={sandbox} theme={theme} removing={removing} onStarted={started} />
+          <Actions sandbox={sandbox} theme={theme} busy={busy} onStarted={started} />
         </>
       ) : (
         <SettingsSection title={name}>
@@ -43,7 +44,7 @@ export function Detail({ name, theme, open }: ViewProps & { name: string }) {
           </SettingsCard>
         </SettingsSection>
       )}
-      {jobId ? <JobOutput key={jobId} jobId={jobId} theme={theme} onExit={() => setRemoving(false)} /> : null}
+      {jobId ? <JobOutput key={jobId} jobId={jobId} theme={theme} onExit={() => setBusy(false)} /> : null}
     </>
   );
 }
@@ -75,46 +76,85 @@ function Info({ sandbox }: { sandbox: Sandbox }) {
   );
 }
 
+type Tool = (typeof tools)[number];
+
 interface ActionsProps extends Pick<ViewProps, "theme"> {
   sandbox: Sandbox;
-  removing: boolean;
+  busy: boolean;
   onStarted(jobId: string): void;
 }
 
-function Actions({ sandbox, theme, removing, onStarted }: ActionsProps) {
-  const request = useRpc(removeSandbox);
-  const remove = useMutation({ mutationFn: request, onSuccess: ({ jobId }) => onStarted(jobId) });
-  const [confirming, setConfirming] = useState(false);
+const confirmations = {
+  recreate: {
+    text: "This stops its running agents and deletes everything stored only inside the sandbox, then creates it again with the selected tools. Its mode, source and the workdir, shared, worktrees and data folders stay, so logins and sessions carry over.",
+    action: "Replace the sandbox",
+    button: "Recreate",
+  },
+  remove: {
+    text: "This stops its running agents and deletes everything stored only inside the sandbox. The workdir, shared, worktrees and data folders stay on this machine.",
+    action: "Remove the sandbox and its Paseo host",
+    button: "Remove",
+  },
+};
+
+function Actions({ sandbox, theme, busy, onStarted }: ActionsProps) {
+  const recreateRequest = useRpc(recreateSandbox);
+  const removeRequest = useRpc(removeSandbox);
+  const recreate = useMutation({ mutationFn: recreateRequest, onSuccess: ({ jobId }) => onStarted(jobId) });
+  const remove = useMutation({ mutationFn: removeRequest, onSuccess: ({ jobId }) => onStarted(jobId) });
+  // Starts from the recorded tools; paseo is always kept, so the sandbox stays a host here.
+  const [selected, setSelected] = useState<Tool[]>(tools.filter((tool) => sandbox.tools.includes(tool)));
+  const [confirming, setConfirming] = useState<keyof typeof confirmations>();
+  const pending = busy || recreate.isPending || remove.isPending;
+  const toggle = (tool: Tool, on: boolean) =>
+    setSelected((current) => (on ? [...current, tool] : current.filter((t) => t !== tool)));
 
   return (
     <SettingsSection title="Actions">
       <SettingsCard>
+        {tools.map((tool) => (
+          <SettingsSwitch key={tool} label={`With ${tool}`} value={selected.includes(tool)} onValueChange={(on) => toggle(tool, on)} />
+        ))}
+        <SettingsAction
+          label="Recreate sandbox"
+          hint="Replaces it with the tools above and paseo. Keeps the folders above, including logins and sessions."
+          error={recreate.error?.message}
+          actionLabel={recreate.isPending ? "Starting…" : "Recreate"}
+          disabled={pending}
+          onPress={() => setConfirming("recreate")}
+        />
         <SettingsAction
           label="Remove sandbox"
           hint="Keeps the folders above, so creating it again restores it."
           error={remove.error?.message}
-          actionLabel={remove.isPending || removing ? "Removing…" : "Remove"}
-          disabled={remove.isPending || removing}
-          onPress={() => setConfirming(true)}
+          actionLabel={remove.isPending ? "Removing…" : "Remove"}
+          disabled={pending}
+          onPress={() => setConfirming("remove")}
         />
       </SettingsCard>
-      <Modal title={`Remove ${sandbox.name}?`} open={confirming} onOpenChange={setConfirming}>
+      <Modal
+        title={`${confirming === "recreate" ? "Recreate" : "Remove"} ${sandbox.name}?`}
+        open={confirming !== undefined}
+        onOpenChange={(open) => (open ? undefined : setConfirming(undefined))}
+      >
         <Modal.Content>
-          <Text style={{ color: theme.colors.foreground }}>
-            This stops its running agents and deletes everything stored only inside the sandbox. The workdir, shared,
-            worktrees and data folders stay on this machine.
-          </Text>
-          <SettingsCard>
-            <SettingsAction label="Keep it" actionLabel="Cancel" onPress={() => setConfirming(false)} />
-            <SettingsAction
-              label="Remove the sandbox and its Paseo host"
-              actionLabel="Remove"
-              onPress={() => {
-                setConfirming(false);
-                remove.mutate({ name: sandbox.name });
-              }}
-            />
-          </SettingsCard>
+          {confirming ? (
+            <>
+              <Text style={{ color: theme.colors.foreground }}>{confirmations[confirming].text}</Text>
+              <SettingsCard>
+                <SettingsAction label="Keep it" actionLabel="Cancel" onPress={() => setConfirming(undefined)} />
+                <SettingsAction
+                  label={confirmations[confirming].action}
+                  actionLabel={confirmations[confirming].button}
+                  onPress={() => {
+                    setConfirming(undefined);
+                    if (confirming === "recreate") recreate.mutate({ name: sandbox.name, tools: selected });
+                    else remove.mutate({ name: sandbox.name });
+                  }}
+                />
+              </SettingsCard>
+            </>
+          ) : null}
         </Modal.Content>
       </Modal>
     </SettingsSection>

@@ -45,7 +45,7 @@ It makes the local Paseo daemon the [control daemon](architecture.md#orchestrati
 
 - **Providers:** switches off every provider, replacing other provider settings.
 - **Plugin:** installs the [`af` plugin](../paseo-plugin/) from this checkout as required. After Paseo updates to a new minor version, the daemon does not start until this checkout supports it.
-- **Sandboxes:** the app's **Sandboxes** screen lists, creates and removes sandboxes through `af`.
+- **Sandboxes:** the app's **Sandboxes** screen lists, creates, recreates and removes sandboxes through `af`.
 
 It checks everything before changing anything. Run it again after pulling plugin changes, or after moving `af` or a tool it uses.
 
@@ -89,7 +89,7 @@ Select the bundled [kits](../kits/) with `--with`, repeated or comma-separated:
 af create local --with claude,codex,vscode ~/src/project-a
 ```
 
-`af` remembers the selection, so later runs can omit `--with`. Changing it requires [`--recreate`](#resume-and-manage).
+`af` remembers the selection, so later runs can omit `--with`. Changing it requires [`--recreate`](#resume-and-manage), or **Recreate** on the sandbox's details in the [Paseo app](#use-the-paseo-app).
 
 Commits an agent makes name [its harness as author](architecture.md#system-wide-agent-configuration) and you as committer.
 
@@ -187,7 +187,8 @@ After [`af setup paseo`](#paseo), the app reaches every sandbox created `--with 
 | 4. One task, one worktree | App: new workspace with **Isolation: New worktree** | Lands in `~/workspace/worktrees`, on the host in `afmounts/sandboxes/<sandbox>/worktrees/`. |
 | 5. Hand off and review | App: a second workspace, or a sandbox with `--name` and the same project | Agents write handoffs to `~/workspace/shared/handoffs/`, which the project's sandboxes and the host see. A reviewer works in its own worktree. |
 | 6. Publish | Agent, or a terminal in the sandbox | Push and open a pull request, with the [GitHub token](#connect-to-github). |
-| 7. Remove | App: **Sandboxes →** the sandbox **→ Remove**, or `af rm <sandbox>` | Removes the sandbox and its host, and keeps every folder. |
+| 7. Change tools or start fresh | App: **Sandboxes →** the sandbox **→ Recreate**, or `af create --recreate <sandbox>` | Replaces the sandbox with the selected tools; every folder, including logins and sessions, stays. |
+| 8. Remove | App: **Sandboxes →** the sandbox **→ Remove**, or `af rm <sandbox>` | Removes the sandbox and its host, and keeps every folder. |
 
 Limits:
 
