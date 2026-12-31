@@ -20,8 +20,8 @@ type Tool = (typeof tools)[number];
 const sources: Record<Mode, { label: string; hint: string; placeholder: string }> = {
   local: {
     label: "Directory",
-    hint: "On this host, mounted as the workdir. Relative paths start in your home folder.",
-    placeholder: "src/my-project",
+    hint: "On this host, mounted as the workdir. Relative paths and ~ start in your home folder.",
+    placeholder: "~/src/my-project",
   },
   clone: {
     label: "Repository URL",

@@ -1,3 +1,4 @@
+import { homedir } from "node:os";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { Jobs, loadConfig, readSandboxes } from "./server/jobs";
 import {
@@ -10,13 +11,18 @@ import {
   type CreateInput,
 } from "./shared/sandboxes";
 
+// af runs without a shell, so expand a leading ~ in a directory as a shell would.
+function expandHome(path: string): string {
+  return path === "~" || path.startsWith("~/") ? homedir() + path.slice(1) : path;
+}
+
 // Options first, then the mode and its source after --, so a source cannot pass as an option.
 function createArgs({ mode, source, name, project, branch, tools }: CreateInput): string[] {
   const args = ["create", "--with", [...tools, "paseo"].join(",")];
   if (name) args.push("--name", name);
   if (project) args.push("--project", project);
   if (branch && mode === "clone") args.push("--branch", branch);
-  return [...args, "--", mode, source];
+  return [...args, "--", mode, mode === "local" ? expandHome(source) : source];
 }
 
 export default function contribute(server: PluginServerContext) {
