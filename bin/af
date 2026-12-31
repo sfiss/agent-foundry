@@ -21,6 +21,7 @@ readonly legacy_workspace=/workspace
 # Options, set by parse_args.
 setup_target=''
 store_token=false
+remove=false
 login_agent=''
 mode_name=''
 requested_tools=''
@@ -32,6 +33,10 @@ project_arg=''
 stage=''
 created_storage=false
 
+# Set by inspect_mounts.
+mount_root=''
+mounted_data=false
+
 # Set by find_secret_store.
 secret_store=''
 secret_cli=''
@@ -41,6 +46,7 @@ secret_cli=''
 usage() {
     cat <<EOF
 Usage: af [--mode <mode>] [--with <tool>[,<tool>...]]... [--recreate] <projectdir>
+       af rm [--mode <mode>] <projectdir>
        af login <agent> [--mode <mode>] <projectdir>
        af github-token <projectdir>
        af setup paseo
@@ -54,6 +60,9 @@ Usage: af [--mode <mode>] [--with <tool>[,<tool>...]]... [--recreate] <projectdi
   --recreate     Replace an existing sandbox, deleting its VM-local state.
                  Files in the host mounts, including agent data, are preserved.
   -h, --help     Show this help.
+
+  rm             Remove the project's sandbox for this mode, without a prompt, and its host on
+                 the local Paseo daemon. Keeps the project, af-mounts/ and the recorded selection.
 
   login claude   Run Claude Code browser login over SSH.
   login codex    Run Codex browser login over a loopback SSH tunnel.
@@ -159,6 +168,7 @@ set_project_arg() {
 }
 
 parse_args() {
+    local subcommand=''
     if [[ ${1:-} == setup ]]; then
         case "${2:-}" in
             -h|--help) usage; exit 0 ;;
@@ -192,6 +202,11 @@ parse_args() {
             fail "Unknown agent for login: $2. Use $(join_or "${agents[@]}")."
         login_agent=$2
         shift 2
+        subcommand="login"
+    elif [[ ${1:-} == rm ]]; then
+        remove=true
+        shift
+        subcommand="rm"
     fi
 
     while [[ $# -gt 0 ]]; do
@@ -207,13 +222,13 @@ parse_args() {
                 shift 2
                 ;;
             --with)
-                [[ -z $login_agent ]] || fail "login does not accept --with."
+                [[ -z $subcommand ]] || fail "$subcommand does not accept --with."
                 [[ $# -ge 2 && -n $2 ]] || fail "--with requires $(join_or "${all_tools[@]}")."
                 add_requested_tools "$2"
                 shift 2
                 ;;
             --recreate)
-                [[ -z $login_agent ]] || fail "login does not accept --recreate."
+                [[ -z $subcommand ]] || fail "$subcommand does not accept --recreate."
                 recreate=true
                 shift
                 ;;
@@ -233,7 +248,7 @@ parse_args() {
     mode_name=${mode_name:-delegation}
     [[ $mode_name != remote ]] || fail "Remote mode is not implemented yet."
     requested_tools=$(normalize_tools "$requested_tools")
-    readonly store_token login_agent mode_name requested_tools with_given recreate project_arg
+    readonly store_token remove login_agent mode_name requested_tools with_given recreate project_arg
 }
 
 check_jq() {
@@ -269,12 +284,26 @@ project_name() {
     printf '%s' "${name%-}"
 }
 
+# Print the recorded path of a project whose directory is gone: deleted_project_dir <launch_dir>
+deleted_project_dir() {
+    local path=${project_arg%/} parent record
+    parent=$(cd -P -- "$(dirname -- "$path")" 2>/dev/null && pwd -P) && path="${parent%/}/${path##*/}"
+    record="$1/af-mounts/.$(project_name "${path##*/}").source"
+    [[ -f $record && $(<"$record") == "$path" ]] || return 1
+    printf '%s' "$path"
+}
+
 # Set the names and host paths that the remaining functions read.
 resolve_paths() {
     local launch_dir path
     kits_dir="$(script_dir)/../kits"
     launch_dir=$(pwd -P)
-    project_dir=$(cd -P -- "$project_arg" && pwd -P) || fail "Cannot open project directory: $project_arg"
+    if [[ $remove == true && ! -e $project_arg ]]; then
+        project_dir=$(deleted_project_dir "$launch_dir") ||
+            fail "Cannot open project directory $project_arg, and $launch_dir/af-mounts has no record of it."
+    else
+        project_dir=$(cd -P -- "$project_arg" && pwd -P) || fail "Cannot open project directory: $project_arg"
+    fi
     project=$(project_name "${project_dir##*/}")
     [[ -n $project ]] || fail "The project folder name must contain an ASCII letter or digit."
     case "$launch_dir$project_dir" in
@@ -329,10 +358,11 @@ release_lock() {
 
 # --- Existing sandbox ---
 
+# sandbox_exists <name>
 sandbox_exists() {
     local sandboxes
     sandboxes=$(sbx ls --quiet) || fail "Cannot list local sandboxes."
-    grep -Fxq -- "$sandbox" <<< "$sandboxes"
+    grep -Fxq -- "$1" <<< "$sandboxes"
 }
 
 # Refuse a selection that the existing sandbox cannot satisfy: check_selection <has_record> <recorded>
@@ -371,6 +401,25 @@ mounts_match() {
         esac
     done <<< "$mounts"
     [[ $found_workdir == true && $found_persistent == true ]]
+}
+
+# Set mount_root and mounted_data from the existing sandbox. Refuse one with other mounts,
+# such as a sandbox of the same name from another launch directory.
+inspect_mounts() {
+    local inspection mounts
+    inspection=$(sbx inspect --json "$sandbox") || fail "Cannot inspect $sandbox."
+    mounts=$(read_mounts "$inspection") ||
+        fail "Cannot read the mounts of $sandbox. This SBX version may use a different format. Review it with: sbx inspect --json $sandbox"
+    mount_root=$workspace
+    if ! mounts_match "$mounts" "$mount_root"; then
+        mount_root=$legacy_workspace
+        mounts_match "$mounts" "$mount_root" ||
+            fail "Sandbox $sandbox has different mounts. Review it with sbx inspect $sandbox."
+    fi
+    case "$mounts" in
+        *":$mount_root/${project}_data:"*) mounted_data=true ;;
+        *) mounted_data=false ;;
+    esac
 }
 
 # Refuse a login that would miss the agent or its data directory:
@@ -597,6 +646,14 @@ write_exports() {
         rm -f "$new"' || fail "Cannot write agent data exports in $sandbox."
 }
 
+# Print the registration IDs of a sandbox on the host's Paseo daemon, from the output of
+# `paseo host ls --json`: paseo_host_ids <hosts> <sandbox>
+paseo_host_ids() {
+    jq -r --arg label "$2" --arg target "ssh://$2.sbx " \
+        '.[] | select(.label == $label or ((.targetDescription // "") | startswith($target))) | .registrationId' \
+        <<< "$1"
+}
+
 # Save the sandbox's daemon as a connected host of the host's Paseo daemon, once.
 # Paseo keeps a repeated add as another registration. Prints the summary line.
 register_paseo_host() {
@@ -606,9 +663,7 @@ register_paseo_host() {
         printf 'Register with: %s' "$command"
     elif ! hosts=$(paseo host ls --json 2>/dev/null); then
         printf 'Cannot reach the local Paseo daemon. Register with: %s' "$command"
-    elif jq -e --arg label "$sandbox" --arg target "$connection " \
-        'any(.[]; .label == $label or ((.targetDescription // "") | startswith($target)))' \
-        <<< "$hosts" >/dev/null 2>&1 ||
+    elif [[ -n $(paseo_host_ids "$hosts" "$sandbox" 2>/dev/null) ]] ||
         paseo host add "$connection" --label "$sandbox" >/dev/null 2>&1; then
         printf 'Registered %s on the local Paseo daemon.' "$sandbox"
     else
@@ -710,9 +765,51 @@ run_login() {
         ". /etc/sandbox-persistent.sh; if ! command -v $login_agent >/dev/null; then echo \"$label is missing from this sandbox. Recreate it with --with $login_agent.\" >&2; exit 127; fi; exec $command"
 }
 
+# Remove the sandbox and its registrations on the host's Paseo daemon. Host files stay.
+# remove_sandbox <recorded_tools>
+remove_sandbox() {
+    local exists=false other=delegation other_sandbox="$project-delegate" hosts='' ids='' id path
+    local paseo_note='' again
+    again="af rm --mode $mode_name $(printf '%q' "$project_arg")"
+    if [[ -f $source_record ]]; then check_source; fi
+    if sandbox_exists "$sandbox"; then
+        exists=true
+        inspect_mounts
+    fi
+    if command -v paseo >/dev/null && hosts=$(paseo host ls --json 2>/dev/null); then
+        ids=$(paseo_host_ids "$hosts" "$sandbox") || fail "Cannot read the hosts of the local Paseo daemon."
+    elif has_tool "$1" paseo; then
+        paseo_note="Cannot reach the local Paseo daemon. To remove the sandbox's host there, start Paseo and run: $again"
+    fi
+
+    if [[ $exists == false && -z $ids ]]; then
+        if [[ $mode_name == delegation ]]; then other=collaboration other_sandbox="$project-collab"; fi
+        if sandbox_exists "$other_sandbox"; then
+            fail "Sandbox $sandbox does not exist. To remove $other_sandbox, run: af rm --mode $other $(printf '%q' "$project_arg")"
+        fi
+        fail "Sandbox $sandbox does not exist.${paseo_note:+ $paseo_note}"
+    fi
+
+    if [[ $exists == true ]]; then
+        sbx rm --force "$sandbox" || fail "Cannot remove sandbox $sandbox. Nothing else was changed."
+        printf 'Removed sandbox %s.\n' "$sandbox"
+    fi
+    for id in $ids; do
+        paseo host rm "$id" >/dev/null ||
+            fail "Cannot remove $sandbox from the local Paseo daemon. Retry with: $again"
+    done
+    if [[ -n $ids ]]; then printf 'Removed %s from the local Paseo daemon.\n' "$sandbox"; fi
+    if [[ -n $paseo_note ]]; then printf '%s\n' "$paseo_note"; fi
+
+    printf '\nKept on this machine:\n'
+    for path in "$workdir" "$persistent" "$data"; do
+        if [[ -e $path ]]; then printf '  %s\n' "$path"; fi
+    done
+}
+
 main() {
     local exists=false has_record=false has_data_mount=true
-    local tools='' root=$workspace inspection mounts github paseo
+    local tools='' root=$workspace github paseo
 
     parse_args "$@"
     if [[ -n $setup_target ]]; then
@@ -733,21 +830,17 @@ main() {
         tools=$(normalize_tools "$(sed -n 's/^with=//p' "$config_record")")
     fi
 
-    if sandbox_exists; then
+    if [[ $remove == true ]]; then
+        remove_sandbox "$tools"
+        return
+    fi
+
+    if sandbox_exists "$sandbox"; then
         exists=true
         check_selection "$has_record" "$tools"
-        inspection=$(sbx inspect --json "$sandbox") || fail "Cannot inspect $sandbox."
-        mounts=$(read_mounts "$inspection") ||
-            fail "Cannot read the mounts of $sandbox. This SBX version may use a different format. Review it with: sbx inspect --json $sandbox"
-        if ! mounts_match "$mounts" "$root"; then
-            root=$legacy_workspace
-            mounts_match "$mounts" "$root" ||
-                fail "Sandbox $sandbox has different mounts. Review it with sbx inspect $sandbox."
-        fi
-        case "$mounts" in
-            *":$root/${project}_data:"*) ;;
-            *) has_data_mount=false ;;
-        esac
+        inspect_mounts
+        root=$mount_root
+        has_data_mount=$mounted_data
         if [[ -n $login_agent ]]; then check_login "$has_record" "$tools" "$has_data_mount"; fi
     elif [[ -n $login_agent ]]; then
         fail "Sandbox $sandbox does not exist. Create it with: $(af_command "$login_agent")"

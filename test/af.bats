@@ -196,6 +196,116 @@ export PASEO_HOME=$workspace/proj_data/.paseo
     [[ $output == *"Paseo:      Cannot reach the local Paseo daemon. Register with: paseo host add ssh://proj-collab.sbx --label proj-collab"* ]] || false
 }
 
+# Print every file under af-mounts/ and the project, with its content.
+host_files() {
+    find "$mounts" "$launch/proj" -type d -print -o -type f -print -exec cat {} + | sort
+}
+
+@test "rm removes the sandbox and its Paseo host, and nothing else" {
+    with_paseo
+    git clone -q "$launch/proj" "$launch/other"
+    af --mode collaboration --with paseo ./other
+    af --mode delegation --with paseo ./proj
+    af --mode collaboration --with claude,paseo ./proj
+    echo login > "$mounts/proj-collab_data/.claude/login"
+    before=$(host_files)
+    af rm --mode collaboration ./proj
+    [ "$status" -eq 0 ]
+    [ ! -e "$AFT_STATE/proj-collab.sandbox.json" ]
+    [ -e "$AFT_STATE/other-collab.sandbox.json" ]
+    [ -e "$AFT_STATE/proj-delegate.sandbox.json" ]
+    [ "$(paseo_hosts)" = "other-collab proj-delegate" ]
+    [ "$(host_files)" = "$before" ]
+    [[ $output == *"$mounts/proj-collab_data"* ]] || false
+    # The kept record restores the tools.
+    af --mode collaboration ./proj
+    [[ $status -eq 0 && $output == *"With:       claude,paseo"* ]] || false
+}
+
+@test "rm clears every leftover Paseo host of a sandbox that is gone" {
+    with_paseo
+    af --mode collaboration --with paseo ./proj
+    paseo host add ssh://proj-collab.sbx --label renamed
+    paseo host add ssh://proj-collab.sbx.example --label unrelated
+    rm "$AFT_STATE/proj-collab.sandbox.json"
+    af rm --mode collaboration ./proj
+    [ "$status" -eq 0 ]
+    [ "$(paseo_hosts)" = "unrelated" ]
+    af rm --mode collaboration ./proj
+    [[ $status -eq 1 && $output == *"proj-collab does not exist"* ]] || false
+}
+
+@test "rm works without Paseo and finishes once its daemon runs" {
+    with_paseo
+    af --mode collaboration --with paseo ./proj
+    AFT_PASEO_DOWN=1 af rm --mode collaboration ./proj
+    [ "$status" -eq 0 ]
+    [ ! -e "$AFT_STATE/proj-collab.sandbox.json" ]
+    [[ $output == *"af rm --mode collaboration ./proj"* ]] || false
+    af rm --mode collaboration ./proj
+    [ "$status" -eq 0 ]
+    [ "$(paseo_hosts)" = "" ]
+    without_paseo
+    af --mode collaboration --with claude ./proj
+    af rm --mode collaboration ./proj
+    [[ $status -eq 0 && $output != *Paseo* ]] || false
+}
+
+@test "rm refuses a sandbox that another launch directory created" {
+    with_paseo
+    mkdir "$launch/elsewhere"
+    git clone -q "$launch/proj" "$launch/elsewhere/proj"
+    af --mode collaboration --with paseo ./proj
+    cd "$launch/elsewhere"
+    run "$AF" rm --mode collaboration ./proj
+    [[ $status -eq 1 && $output == *"has different mounts"* ]] || false
+    [ -e "$AFT_STATE/proj-collab.sandbox.json" ]
+    [ "$(paseo_hosts)" = "proj-collab" ]
+    [ ! -e "$launch/elsewhere/af-mounts" ]
+}
+
+@test "rm works after the project directory is deleted, but only for the recorded path" {
+    af --mode collaboration --with claude ./proj
+    rm -r "$launch/proj"
+    af rm --mode collaboration ./elsewhere/proj
+    [ "$status" -eq 1 ]
+    [ -e "$AFT_STATE/proj-collab.sandbox.json" ]
+    af rm --mode collaboration ./proj/
+    [ "$status" -eq 0 ]
+    [ ! -e "$AFT_STATE/proj-collab.sandbox.json" ]
+}
+
+@test "rm does not guess the mode" {
+    af --mode collaboration --with claude ./proj
+    af rm ./proj
+    [ "$status" -eq 1 ]
+    [[ $output == *"af rm --mode collaboration ./proj"* ]] || false
+    [ -e "$AFT_STATE/proj-collab.sandbox.json" ]
+}
+
+@test "rm reports a failure and keeps what it did not remove" {
+    with_paseo
+    af --mode collaboration --with paseo ./proj
+    AFT_FAIL_RM=1 af rm --mode collaboration ./proj
+    [ "$status" -eq 1 ]
+    [ "$(paseo_hosts)" = "proj-collab" ]
+    AFT_FAIL_HOST_RM=1 af rm --mode collaboration ./proj
+    [ "$status" -eq 1 ]
+    [[ $output == *"af rm --mode collaboration ./proj"* ]] || false
+    af rm --mode collaboration ./proj
+    [ "$status" -eq 0 ]
+    [ "$(paseo_hosts)" = "" ]
+}
+
+@test "rm accepts only a mode and a project directory" {
+    af --mode collaboration --with claude ./proj
+    af rm --mode collaboration --recreate ./proj
+    [[ $status -eq 1 && $output == *"rm does not accept --recreate"* ]] || false
+    af rm --mode collaboration --with claude ./proj
+    [[ $status -eq 1 && $output == *"rm does not accept --with"* ]] || false
+    [ -e "$AFT_STATE/proj-collab.sandbox.json" ]
+}
+
 # Print a field of the af plugin's config, as the plugin reads it: paseo_af_config <field>
 paseo_af_config() {
     python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' \
