@@ -8,7 +8,16 @@ Every change goes through a pull request that a human merges. Agents never push 
 2. Run `make check`, commit and push the branch.
 3. Open a pull request with `gh pr create --fill`. For a change that needs validation on the host, say so in the description.
 4. A human reviews and merges it with **Rebase and merge**. This keeps each commit, its author and a linear history, and adds no merge commit that the commit policy would reject.
-5. Update `main` and delete the branch.
+5. Update `main` and delete the branch. A rebase merge gives the commits new hashes, so `git branch -d` refuses; check that the pull request is merged, then force the deletion:
+
+   ```sh
+   gh pr view <branch> --json state --jq .state   # MERGED
+   git switch main && git pull --ff-only
+   git branch -D <branch>
+   git push origin --delete <branch>              # unless GitHub deleted it
+   ```
+
+   To have GitHub delete merged branches, turn on **Automatically delete head branches** under **Settings > General**.
 
 Agents push with the human's GitHub token, so GitHub sees their actions as the human's. The ruleset below blocks direct pushes to `main`; only the agent instructions keep agents from merging.
 
