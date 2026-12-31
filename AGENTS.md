@@ -41,7 +41,7 @@ wt=~/workspace/worktrees
 git worktree add "$wt/<task>" -b <branch> origin/main
 ```
 
-Run one session per worktree, and run `make check`, commits and pushes there. Once the human says the pull request is merged, the session that opened it cleans up as in step 5 of the [workflow](docs/contributing.md#workflow).
+Run one session per worktree, and run `make check`, commits and pushes there. A session's subagents may share its worktree when they only read or edit while it waits; give a subagent that edits concurrently or opens its own pull request its own worktree and branch. Once the human says the pull request is merged, the session that opened it cleans up as in step 5 of the [workflow](docs/contributing.md#workflow).
 
 To clear leftovers when asked, list local branches whose pull requests are merged and worktrees whose branch is gone (`git worktree prune` drops those with a missing folder). Remove each only after checking that it is merged and has no uncommitted changes. `git branch -D` refuses a branch that a worktree has checked out.
 
