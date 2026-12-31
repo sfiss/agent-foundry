@@ -1,6 +1,6 @@
 # Workspace architecture
 
-[AgentFoundry](../README.md) pairs each environment with **a named Docker SBX microVM and host-mounted project directories**. Only mutually trusted sessions share a VM. The [ontology](ontology.md) defines the terms.
+[AgentFoundry](../README.md) pairs each environment with **a named Docker SBX microVM and host-mounted project directories**. Only mutually trusted sessions share a VM. The [ontology](ontology.md) defines the terms, and the [decision records](adr/README.md) explain the main choices.
 
 ## Deployment
 
