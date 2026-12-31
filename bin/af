@@ -710,6 +710,12 @@ af_path() {
     printf '%s' "$out"
 }
 
+# Whether a release has the same minor version as the pin and the same or a later patch, as the
+# plugin's requirement of ~<pin> does: later_patch <version> <pin>
+later_patch() {
+    [[ $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && ${1%.*} == "${2%.*}" && ${1##*.} -ge ${2##*.} ]]
+}
+
 # Make the host's Paseo daemon the control daemon: no providers, the required af plugin from this
 # checkout, and the config the plugin runs af with. Checks everything before changing anything.
 setup_paseo() {
@@ -725,7 +731,8 @@ setup_paseo() {
     status=$(paseo daemon status --json) || fail "Cannot read the local Paseo daemon's status."
     [[ $(jq -r '.localDaemon' <<< "$status") == running ]] || fail "Start Paseo Desktop, then run af setup paseo again."
     version=$(jq -r '.daemonVersion' <<< "$status")
-    [[ $version == "$pin" ]] || fail "The local Paseo daemon runs $version, but the kit pins $pin. Install Paseo $pin."
+    later_patch "$version" "$pin" ||
+        fail "The local Paseo daemon runs $version, but the kit pins $pin. Install Paseo $pin or a later ${pin%.*} release."
     home=$(jq -r '.home' <<< "$status")
     plugins=$(paseo plugin ls --json) || fail "Cannot list the local Paseo daemon's plugins."
     installed=$(jq -r '.[] | select(.id == "af") | .path' <<< "$plugins")

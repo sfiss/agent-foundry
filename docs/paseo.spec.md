@@ -229,13 +229,13 @@ kits/foundry-paseo/
 
 ### Control daemon
 
-- **Runtime:** Paseo Desktop's bundled daemon, with home `~/.paseo`, and its `paseo` CLI installed from **Settings → Integrations** as `~/.local/bin/paseo`. Its Paseo version must match the kit's. Quitting the app stops the daemon; starting it starts the daemon, which loads the required plugin.
+- **Runtime:** Paseo Desktop's bundled daemon, with home `~/.paseo`, and its `paseo` CLI installed from **Settings → Integrations** as `~/.local/bin/paseo`. Its Paseo version must be the kit's or a later patch release. Quitting the app stops the daemon; starting it starts the daemon, which loads the required plugin.
 - **Launch refusal, two layers:**
   1. `agents.providers.<id>.enabled: false` for every provider (`packages/protocol/src/provider-config.ts`). The client then offers no provider on the control daemon.
   2. A required plugin with an `agent.open.before` hook that refuses every launch. This catches a provider that a Paseo update adds, which is enabled by default.
   - Both layers refuse on their own, checked against a 0.23.0 daemon: `Provider 'claude' is disabled`, and `Plugin af agent.open.before failed` for a new agent and for reopening an existing one. Paseo still creates the workspace before refusing.
   - 0.23.0 takes dynamic keys only as a whole object (`paseo daemon config set agents.providers '<json>'`) and has no `plugin install --require`; `paseo plugin require af` follows the install.
-  - The plugin's `requirements.paseo` is exactly the kit's version. After a Paseo update the required plugin no longer loads and the daemon refuses to start, which enforces matching versions.
+  - The plugin's `requirements.paseo` is `~<kit version>`, so a patch update of Paseo Desktop does not stop the daemon. After a minor update the required plugin no longer loads and the daemon refuses to start, until the plugin is checked against that version. `af setup paseo` applies the same rule.
 - **Setup:** `af setup paseo` applies both refusal layers, installs or reloads the plugin from the checkout, marks it required, and writes the plugin's config. The app's settings screens play no part. It checks the running daemon, its version and an existing plugin's source first.
 - **Connected hosts:** one per sandbox, `ssh://<sandbox>.sbx`, which relies on `sbx setup ssh` on the host machine.
 - **Plugin:** our `af` plugin carries the refusal hook from milestone 2 and the provisioning from milestone 3, versioned in this repository and typechecked by `make check`.
@@ -367,7 +367,7 @@ kits/foundry-paseo/
 | Does Paseo make network requests of its own: update checks, voice model downloads, model catalogs? Dictation's model download is switched off in the kit; Paseo's Claude Code update check can query `downloads.claude.ai`. About 20 bundled plugins load at start, including `cloudflared-tunnel` and `tailscale-funnel`; review whether to switch them off. | Policy log during the PoC |
 | Metadata generation names agents, worktree slugs and branches with extra model calls. Should it be limited? | Settings review |
 | ~~Does the Paseo app show a connected host's workspaces and agent sessions?~~ | Confirmed from source ([routing](#target-architecture)); checked at runtime in milestone 2 |
-| How should a Paseo version bump be promoted, given that the kit and the control daemon must match? | After the PoC |
+| How should a Paseo version bump be promoted, given that the kit and the control daemon must share a minor version? | After the PoC |
 
 ## 8. Risks
 

@@ -20,7 +20,7 @@ Follow the browser sign-in if prompted. For SSH cleanup, `sbx setup ssh remove` 
 
 ### Paseo
 
-Optional, for `--with paseo`. Install [Paseo Desktop](https://paseo.sh/) and its `paseo` command, at the version the [kit](../kits/foundry-paseo/package.json) pins (0.23.2). Check it with `paseo --version`. Its daemon is the control daemon that reaches each sandbox's daemon over `sbx setup ssh`. See the [Paseo spec](paseo.spec.md).
+Optional, for `--with paseo`. Install [Paseo Desktop](https://paseo.sh/) and its `paseo` command, at the version the [kit](../kits/foundry-paseo/package.json) pins or a later patch release. Check it with `paseo --version`. Its daemon is the control daemon that reaches each sandbox's daemon over `sbx setup ssh`. See the [Paseo spec](paseo.spec.md).
 
 When `paseo` is on PATH, `af` registers each sandbox created with `--with paseo` as a connected host of the local daemon, once. Otherwise, and when the daemon is not running, it prints the `paseo host add` command.
 
@@ -33,7 +33,7 @@ af setup paseo
 It turns the local daemon into the control daemon, which runs no agents:
 
 - **Providers:** every provider is switched off, replacing any other provider settings.
-- **Plugin:** installs the [`af` plugin](../paseo-plugin/) from this checkout and marks it required, so the daemon does not start without it. The plugin refuses every launch, including providers a Paseo update adds. It accepts only the Paseo version the kit pins, so update Paseo and the kit together.
+- **Plugin:** installs the [`af` plugin](../paseo-plugin/) from this checkout and marks it required, so the daemon does not start without it. The plugin refuses every launch, including providers a Paseo update adds. It accepts the Paseo version the kit pins and later patch releases. After an update to a new minor version, the daemon does not start until this checkout has a kit and plugin for it.
 - **Sandbox creation:** records `af`'s path, the current directory and a PATH for the plugin. Paseo Desktop starts with a minimal PATH, so this one holds the folders of `sbx`, `jq`, `git`, `ssh`, `paseo` and the secret store tool, then the system folders.
 
 `af setup paseo` checks the tools, the daemon, its version and any installed `af` plugin before changing anything. Run it again after pulling plugin changes, which reloads the plugin, to change the directory, or after moving one of those tools. Check the result with `paseo provider ls` and `paseo plugin ls`.

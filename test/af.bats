@@ -446,6 +446,26 @@ EOF
     [ "$(paseo_af_config launchDir)" = "$launch/other" ]
 }
 
+# Print the Paseo version the kit pins.
+paseo_pin() {
+    jq -r '.dependencies["@getpaseo/cli"]' "$repo/kits/foundry-paseo/package.json"
+}
+
+@test "setup paseo accepts a later patch release than the kit's" {
+    with_paseo
+    pin=$(paseo_pin)
+    # Two digits, so a comparison as text would fail.
+    AFT_PASEO_VERSION=${pin%.*}.$((${pin##*.} + 10)) af setup paseo
+    [ "$status" -eq 0 ]
+}
+
+@test "the paseo kit and the af plugin name the version the kit installs" {
+    pin=$(paseo_pin)
+    grep -qxF "provides: [\"paseo@$pin\"]" "$repo/kits/foundry-paseo/foundry-paseo.yaml"
+    [ "$(jq -r .requirements.paseo "$repo/paseo-plugin/paseo-plugin.json")" = "~$pin" ]
+    [ "$(jq -r '.devDependencies["@getpaseo/plugin"]' "$repo/paseo-plugin/package.json")" = "$pin" ]
+}
+
 @test "setup paseo changes nothing without a matching running daemon or with another plugin source" {
     without_paseo
     af setup paseo
@@ -455,9 +475,13 @@ EOF
     AFT_PASEO_DOWN=1 af setup paseo
     [ "$status" -eq 1 ]
     [[ $output == *"Start Paseo"* ]] || false
-    AFT_PASEO_VERSION=0.24.0 af setup paseo
-    [ "$status" -eq 1 ]
-    [[ $output == *"0.24.0"*"0.23.2"* ]] || false
+    pin=$(paseo_pin)
+    minor=${pin%.*}
+    for version in "${minor%.*}.$((${minor#*.} + 1)).${pin##*.}" "$minor.$((${pin##*.} - 1))" "$pin-nightly.1"; do
+        AFT_PASEO_VERSION=$version af setup paseo
+        [ "$status" -eq 1 ]
+        [[ $output == *"runs $version"*"$pin"* ]] || false
+    done
     printf '[{"id": "af", "path": "/elsewhere/paseo-plugin", "required": true}]' > "$AFT_STATE/paseo-plugins.json"
     af setup paseo
     [ "$status" -eq 1 ]
