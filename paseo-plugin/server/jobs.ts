@@ -1,13 +1,14 @@
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { readFileSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
 import type { PluginSubscriptionContext } from "@getpaseo/plugin/server";
 import { z } from "zod";
 import { afConfig, sandbox, type AfConfig, type JobEvent, type JobSummary, type Sandbox } from "../shared/sandboxes";
 
-const setupHint = "Run af setup paseo from the directory where af should create af-mounts/.";
+const setupHint = "Run af setup, then af setup paseo.";
 
 // Reads the config that `af setup paseo` wrote, at every use, so a rerun takes effect at once.
 export function loadConfig(dataDir: string): AfConfig {
@@ -18,15 +19,13 @@ export function loadConfig(dataDir: string): AfConfig {
     throw new Error(`The af plugin has no valid config. ${setupHint}`);
   }
   if (!isAbsolute(config.afPath)) throw new Error(`The af path in the config is not absolute. ${setupHint}`);
-  if (!isAbsolute(config.launchDir) || !isDirectory(config.launchDir)) {
-    throw new Error(`The launch directory ${config.launchDir} does not exist. ${setupHint}`);
-  }
   return config;
 }
 
-// af runs in the launch directory with the PATH it was set up with.
-function afOptions({ launchDir, path }: AfConfig) {
-  return { cwd: launchDir, env: path ? { ...process.env, PATH: path } : process.env };
+// af finds its sandboxes from anywhere. It runs in the home folder, where relative local
+// directories start, with the PATH it was set up with.
+function afOptions({ path }: AfConfig) {
+  return { cwd: homedir(), env: path ? { ...process.env, PATH: path } : process.env };
 }
 
 export async function readSandboxes(config: AfConfig): Promise<Sandbox[]> {
@@ -136,13 +135,5 @@ export class Jobs {
       job.size -= (job.events.shift() as { text: string }).text.length;
     }
     for (const listener of job.listeners) listener(event);
-  }
-}
-
-function isDirectory(path: string): boolean {
-  try {
-    return statSync(path).isDirectory();
-  } catch {
-    return false;
   }
 }

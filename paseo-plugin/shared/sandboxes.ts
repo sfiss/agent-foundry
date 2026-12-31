@@ -5,7 +5,6 @@ import { z } from "zod";
 // directory. GUI apps start with a minimal PATH, so it records the PATH af was set up with.
 export const afConfig = z.object({
   afPath: z.string(),
-  launchDir: z.string(),
   path: z.string(),
 });
 export type AfConfig = z.infer<typeof afConfig>;
@@ -14,22 +13,31 @@ export const readConfig = defineRpc({
   name: "sandbox.config",
   input: z.object({}),
   output: z.discriminatedUnion("status", [
-    z.object({ status: z.literal("ready"), afPath: z.string(), launchDir: z.string() }),
+    z.object({ status: z.literal("ready"), afPath: z.string() }),
     z.object({ status: z.literal("missing"), error: z.string() }),
   ]),
 });
 
-export const modes = ["collaboration", "delegation"] as const;
+// local: a directory on this host. clone: a repository URL. empty: a name.
+export const modes = ["local", "clone", "empty"] as const;
 // paseo is always added, so the new sandbox registers on this daemon.
 export const tools = ["claude", "codex", "vscode"] as const;
 
+const optionalName = z.string().trim().optional();
+
+export const createInput = z.object({
+  mode: z.enum(modes),
+  source: z.string().trim().min(1),
+  name: optionalName,
+  project: optionalName,
+  branch: optionalName,
+  tools: z.array(z.enum(tools)),
+});
+export type CreateInput = z.infer<typeof createInput>;
+
 export const createSandbox = defineRpc({
   name: "sandbox.create",
-  input: z.object({
-    project: z.string().trim().min(1),
-    mode: z.enum(modes),
-    tools: z.array(z.enum(tools)),
-  }),
+  input: createInput,
   output: z.object({ jobId: z.string() }),
 });
 
@@ -38,12 +46,14 @@ export const sandbox = z.object({
   name: z.string(),
   project: z.string(),
   mode: z.enum(modes),
+  // The directory (local) or URL (clone); null for empty.
+  source: z.string().nullable(),
   // missing: the sandbox is gone, but this daemon still has it as a host.
   status: z.enum(["running", "stopped", "missing", "unknown"]),
   created: z.string().nullable(),
-  tools: z.array(z.string()).nullable(),
+  tools: z.array(z.string()),
   paseo: z.enum(["online", "offline", "none", "unknown"]),
-  folders: z.object({ workdir: z.string(), persistent: z.string(), data: z.string() }),
+  folders: z.object({ workdir: z.string(), shared: z.string(), worktrees: z.string(), data: z.string() }),
   connect: z.string(),
 });
 export type Sandbox = z.infer<typeof sandbox>;
@@ -56,7 +66,7 @@ export const listSandboxes = defineRpc({
 
 export const removeSandbox = defineRpc({
   name: "sandbox.remove",
-  input: sandbox.pick({ project: true, mode: true }),
+  input: sandbox.pick({ name: true }),
   output: z.object({ jobId: z.string() }),
 });
 

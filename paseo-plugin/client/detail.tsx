@@ -49,17 +49,19 @@ export function Detail({ name, theme, open }: ViewProps & { name: string }) {
 }
 
 function Info({ sandbox }: { sandbox: Sandbox }) {
-  const { name, status, project, mode, tools, created, paseo, folders, connect } = sandbox;
+  const { name, status, project, mode, source, tools, created, paseo, folders, connect } = sandbox;
   const rows: [string, string][] = [
     ["Status", statusLabels[status]],
-    ["Project directory", project],
+    ["Project", project],
     ["Mode", mode],
-    ["Tools", tools ? tools.join(", ") || "None" : "Not recorded"],
+    ["Source", source ?? "—"],
+    ["Tools", tools.join(", ") || "None"],
     ["Created", created ? new Date(created).toLocaleString() : "—"],
     ["Paseo", paseoLabels[paseo]],
     ["Connect", connect],
     ["Workdir", folders.workdir],
-    ["Persistent folder", folders.persistent],
+    ["Shared folder", folders.shared],
+    ["Worktrees", folders.worktrees],
     ["Data folder", folders.data],
   ];
   return (
@@ -89,7 +91,7 @@ function Actions({ sandbox, theme, removing, onStarted }: ActionsProps) {
       <SettingsCard>
         <SettingsAction
           label="Remove sandbox"
-          hint="Keeps the project and the folders above."
+          hint="Keeps the folders above, so creating it again restores it."
           error={remove.error?.message}
           actionLabel={remove.isPending || removing ? "Removing…" : "Remove"}
           disabled={remove.isPending || removing}
@@ -99,8 +101,8 @@ function Actions({ sandbox, theme, removing, onStarted }: ActionsProps) {
       <Modal title={`Remove ${sandbox.name}?`} open={confirming} onOpenChange={setConfirming}>
         <Modal.Content>
           <Text style={{ color: theme.colors.foreground }}>
-            This stops its running agents and deletes everything stored only inside the sandbox. The project and the
-            persistent, data and workdir folders stay on this machine.
+            This stops its running agents and deletes everything stored only inside the sandbox. The workdir, shared,
+            worktrees and data folders stay on this machine.
           </Text>
           <SettingsCard>
             <SettingsAction label="Keep it" actionLabel="Cancel" onPress={() => setConfirming(false)} />
@@ -109,7 +111,7 @@ function Actions({ sandbox, theme, removing, onStarted }: ActionsProps) {
               actionLabel="Remove"
               onPress={() => {
                 setConfirming(false);
-                remove.mutate({ project: sandbox.project, mode: sandbox.mode });
+                remove.mutate({ name: sandbox.name });
               }}
             />
           </SettingsCard>

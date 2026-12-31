@@ -17,10 +17,31 @@ import { BackRow, useConfig, type ViewProps } from "./view";
 type Mode = (typeof modes)[number];
 type Tool = (typeof tools)[number];
 
+const sources: Record<Mode, { label: string; hint: string; placeholder: string }> = {
+  local: {
+    label: "Directory",
+    hint: "On this host, mounted as the workdir. Relative paths start in your home folder.",
+    placeholder: "src/my-project",
+  },
+  clone: {
+    label: "Repository URL",
+    hint: "Cloned inside the sandbox. A private GitHub repository needs af github-token <url> first.",
+    placeholder: "https://github.com/owner/name.git",
+  },
+  empty: {
+    label: "Name",
+    hint: "The project's name. The sandbox starts with an empty workdir.",
+    placeholder: "notes",
+  },
+};
+
 export function Create({ theme, open }: ViewProps) {
   const create = useRpc(createSandbox);
+  const [mode, setMode] = useState<Mode>("local");
+  const [source, setSource] = useState("");
+  const [name, setName] = useState("");
   const [project, setProject] = useState("");
-  const [mode, setMode] = useState<Mode>("collaboration");
+  const [branch, setBranch] = useState("");
   const [selected, setSelected] = useState<Tool[]>(["claude", "codex"]);
   const config = useConfig();
   const start = useMutation({ mutationFn: create });
@@ -34,30 +55,53 @@ export function Create({ theme, open }: ViewProps) {
       <SettingsSection title="New sandbox">
         <SettingsCard>
           <SettingsRow
-            label={config.data?.status === "ready" ? `af runs in ${config.data.launchDir}` : "af is not set up"}
+            label={config.data?.status === "ready" ? "af is set up" : "af is not set up"}
             hint={config.data?.status === "ready" ? config.data.afPath : config.data?.error ?? config.error?.message}
-          />
-          <SettingsInput
-            label="Project directory"
-            hint="On this host. Relative paths start where af runs."
-            placeholder="my-project"
-            onChangeText={setProject}
           />
           <SettingsSelect<Mode>
             label="Mode"
             value={mode}
             options={modes.map((m) => ({ label: m, value: m }))}
-            onValueChange={setMode}
+            onValueChange={(next) => {
+              setMode(next);
+              setSource("");
+            }}
+          />
+          {/* A new key empties the field when the mode changes, as setSource does for its value. */}
+          <SettingsInput
+            key={mode}
+            label={sources[mode].label}
+            hint={sources[mode].hint}
+            placeholder={sources[mode].placeholder}
+            onChangeText={setSource}
+          />
+          {mode === "clone" ? (
+            <SettingsInput label="Branch" hint="Optional. Defaults to the repository's default branch." onChangeText={setBranch} />
+          ) : null}
+          <SettingsInput label="Sandbox name" hint="Optional. Defaults to the project's name." onChangeText={setName} />
+          <SettingsInput
+            label="Project"
+            hint="Optional. Sandboxes of one project share its folder. Defaults to the directory's, repository's or given name."
+            onChangeText={setProject}
           />
           {tools.map((tool) => (
             <SettingsSwitch key={tool} label={`With ${tool}`} value={selected.includes(tool)} onValueChange={(on) => toggle(tool, on)} />
           ))}
           <SettingsAction
-            label="Run af with paseo"
+            label="Run af create with paseo"
             error={start.error?.message}
             actionLabel={start.isPending ? "Starting…" : "Create"}
-            disabled={start.isPending || !project.trim() || config.data?.status !== "ready"}
-            onPress={() => start.mutate({ project, mode, tools: tools.filter((t) => selected.includes(t)) })}
+            disabled={start.isPending || !source.trim() || config.data?.status !== "ready"}
+            onPress={() =>
+              start.mutate({
+                mode,
+                source,
+                name: name.trim() || undefined,
+                project: project.trim() || undefined,
+                branch: mode === "clone" ? branch.trim() || undefined : undefined,
+                tools: tools.filter((t) => selected.includes(t)),
+              })
+            }
           />
         </SettingsCard>
       </SettingsSection>
