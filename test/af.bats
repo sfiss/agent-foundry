@@ -196,9 +196,9 @@ export PASEO_HOME=$workspace/proj_data/.paseo
     [[ $output == *"Paseo:      Cannot reach the local Paseo daemon. Register with: paseo host add ssh://proj-collab.sbx --label proj-collab"* ]] || false
 }
 
-# Print every file under af-mounts/ and the project, with its content.
+# Print every folder under af-mounts/ and the project, and every file with its checksum.
 host_files() {
-    find "$mounts" "$launch/proj" -type d -print -o -type f -print -exec cat {} + | sort
+    find "$mounts" "$launch/proj" -type d -print -o -type f -exec cksum {} + | LC_ALL=C sort
 }
 
 @test "rm removes the sandbox and its Paseo host, and nothing else" {
@@ -306,9 +306,9 @@ host_files() {
     [ -e "$AFT_STATE/proj-collab.sandbox.json" ]
 }
 
-# Print a field of each sandbox that the last af run listed: listed <jq filter>
+# Print a field of each sandbox that af lists for the launch directory: listed <jq filter>
 listed() {
-    jq -r "[.[] | $1 | tostring] | join(\" \")" <<< "$output"
+    (cd "$launch" && "$AF" ls --json) | jq -r "[.[] | $1 | tostring] | join(\" \")"
 }
 
 @test "ls describes this launch directory's sandboxes in af's own format" {
@@ -353,13 +353,10 @@ EOF
     for state in stopped:stopped hibernating:unknown; do
         jq --arg status "${state%:*}" '.status = $status' "$sandbox" > "$sandbox.new"
         mv "$sandbox.new" "$sandbox"
-        af ls --json
         [ "$(listed .status)" = "${state#*:}" ]
     done
-    AFT_PASEO_DOWN=1 af ls --json
-    [ "$(listed .paseo)" = "unknown" ]
+    [ "$(AFT_PASEO_DOWN=1 listed .paseo)" = "unknown" ]
     rm "$sandbox"
-    af ls --json
     [ "$(listed '(.name, .status, .created)')" = "proj-collab missing null" ]
     af rm --mode collaboration ./proj
     af ls --json
@@ -381,7 +378,6 @@ EOF
 
 @test "ls includes a sandbox from before the recorded selection" {
     legacy_sandbox /workspace
-    af ls --json
     [ "$(listed '(.name, .tools)')" = "proj-collab null" ]
 }
 
