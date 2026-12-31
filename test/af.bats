@@ -306,6 +306,106 @@ host_files() {
     [ -e "$AFT_STATE/proj-collab.sandbox.json" ]
 }
 
+# Print a field of each sandbox that the last af run listed: listed <jq filter>
+listed() {
+    jq -r "[.[] | $1 | tostring] | join(\" \")" <<< "$output"
+}
+
+@test "ls describes this launch directory's sandboxes in af's own format" {
+    with_paseo
+    af --mode collaboration --with claude,paseo ./proj
+    af --mode delegation ./proj
+    mkdir "$launch/elsewhere"
+    git clone -q "$launch/proj" "$launch/elsewhere/other"
+    cd "$launch/elsewhere"
+    run "$AF" --mode collaboration --with paseo ./other
+    af ls --json
+    [ "$status" -eq 0 ]
+    # The whole object is a contract with the plugin.
+    expected=$(jq -S . <<EOF
+{
+  "name": "proj-collab",
+  "project": "$launch/proj",
+  "mode": "collaboration",
+  "status": "running",
+  "created": "2026-12-31T08:31:44Z",
+  "tools": ["claude", "paseo"],
+  "paseo": "online",
+  "folders": {
+    "workdir": "$launch/proj",
+    "persistent": "$mounts/proj_persistent",
+    "data": "$mounts/proj-collab_data"
+  },
+  "connect": "env -u SSH_AUTH_SOCK ssh -a proj-collab.sbx"
+}
+EOF
+)
+    [ "$(jq -S '.[0]' <<< "$output")" = "$expected" ]
+    [ "$(listed .name)" = "proj-collab proj-delegate" ]
+    [ "$(listed .paseo)" = "online none" ]
+    [ "$(listed .folders.workdir)" = "$launch/proj $mounts/proj_workdir" ]
+}
+
+@test "ls translates the status and shows a leftover Paseo host as missing until rm" {
+    with_paseo
+    af --mode collaboration --with paseo ./proj
+    sandbox=$AFT_STATE/proj-collab.sandbox.json
+    for state in stopped:stopped hibernating:unknown; do
+        jq --arg status "${state%:*}" '.status = $status' "$sandbox" > "$sandbox.new"
+        mv "$sandbox.new" "$sandbox"
+        af ls --json
+        [ "$(listed .status)" = "${state#*:}" ]
+    done
+    AFT_PASEO_DOWN=1 af ls --json
+    [ "$(listed .paseo)" = "unknown" ]
+    rm "$sandbox"
+    af ls --json
+    [ "$(listed '(.name, .status, .created)')" = "proj-collab missing null" ]
+    af rm --mode collaboration ./proj
+    af ls --json
+    [[ $status -eq 0 && $output == "[]" ]] || false
+}
+
+@test "ls leaves out a same-named sandbox of another launch directory" {
+    with_paseo
+    mkdir "$launch/elsewhere"
+    git clone -q "$launch/proj" "$launch/elsewhere/proj"
+    af --mode collaboration --with paseo ./proj
+    af rm --mode collaboration ./proj
+    cd "$launch/elsewhere"
+    run "$AF" --mode collaboration --with paseo ./proj
+    [ "$status" -eq 0 ]
+    af ls --json
+    [ "$output" = "[]" ]
+}
+
+@test "ls includes a sandbox from before the recorded selection" {
+    legacy_sandbox /workspace
+    af ls --json
+    [ "$(listed '(.name, .tools)')" = "proj-collab null" ]
+}
+
+@test "ls without sandboxes prints an empty list and creates nothing" {
+    af ls --json
+    [[ $status -eq 0 && $output == "[]" ]] || false
+    [ ! -e "$mounts" ]
+    af --mode collaboration --with claude ./proj
+    for empty in '' null '[]'; do
+        AFT_SBX_LS=$empty af ls --json
+        [[ $status -eq 0 && $output == "[]" ]] || false
+    done
+}
+
+@test "ls refuses a sandbox list it cannot read" {
+    af --mode collaboration --with claude ./proj
+    for list in '{"sandboxes": []}' '[{"id": "x"}]' 'No sandboxes'; do
+        AFT_SBX_LS=$list af ls --json
+        [[ $status -eq 1 && $output == *"Cannot read the sandbox list"* ]] || false
+    done
+    af ls
+    [[ $status -eq 1 && $output == *"ls requires --json"* ]] || false
+}
+
 # Print a field of the af plugin's config, as the plugin reads it: paseo_af_config <field>
 paseo_af_config() {
     python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' \
