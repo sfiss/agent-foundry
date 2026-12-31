@@ -573,6 +573,7 @@ listed() {
 
 @test "ls describes the recorded sandboxes in af's own format" {
     with_paseo
+    platform Darwin
     af create local ./proj --with claude,paseo
     serve https://github.com/acme/widget.git "$work/proj"
     af create clone https://github.com/acme/widget.git --project proj --name widget
@@ -589,6 +590,7 @@ listed() {
   "created": "2026-12-31T08:31:44Z",
   "tools": ["claude", "paseo"],
   "paseo": "online",
+  "github": null,
   "folders": {
     "workdir": "$work/proj",
     "shared": "$mounts/projects/proj/shared",
@@ -602,6 +604,22 @@ EOF
     [ "$(jq -S '.[0]' <<< "$output")" = "$expected" ]
     [ "$(listed '(.name, .mode, .paseo, .tools)')" = 'proj local online ["claude","paseo"] widget clone none []' ]
     [ "$(listed .folders.workdir)" = "$work/proj $mounts/sandboxes/widget/workdir" ]
+    [ "$(jq -c '.[1].github' <<< "$output")" = '{"repo":"github.com/acme/widget","token":"missing"}' ]
+}
+
+@test "ls shows whether the host stores a token for the sandbox's GitHub repository" {
+    platform Darwin
+    origin https://github.com/acme/proj.git
+    af create local ./proj
+    af create empty notes
+    store_token proj tok-ls
+    af ls --json
+    [ "$status" -eq 0 ]
+    [ "$(listed '(.name, .github)')" = 'notes null proj {"repo":"github.com/acme/proj","token":"stored"}' ]
+    [[ $output != *tok-ls* ]] || false
+    platform FreeBSD
+    af ls --json
+    [ "$(jq -c '.[1].github' <<< "$output")" = '{"repo":"github.com/acme/proj","token":"unknown"}' ]
 }
 
 @test "ls translates the status and shows a leftover Paseo host as missing until rm" {

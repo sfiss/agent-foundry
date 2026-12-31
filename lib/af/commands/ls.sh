@@ -2,6 +2,20 @@
 # af ls --json: list the recorded sandboxes in af's own format, which the Paseo plugin reads and
 # docs/usage.md describes. It hides the sandbox runtime's format.
 
+# Print a sandbox's GitHub repository and whether this host stores a token for it, without
+# reading the token, as JSON, or null without a GitHub repository: github_status <mode> <source>
+github_status() {
+    local url repo token=unknown
+    if ! url=$("workdir_${1}_repo_url" "$2") || ! repo=$(credential_repo "$url"); then
+        printf 'null'
+        return
+    fi
+    if credential_store_found; then
+        if credential_has "$repo"; then token=stored; else token=missing; fi
+    fi
+    jq -nc --arg repo "$repo" --arg token "$token" '{repo: $repo, token: $token}'
+}
+
 cmd_ls() {
     local sandboxes hosts name ids entries=''
     load_config
@@ -18,7 +32,8 @@ cmd_ls() {
             --arg name "$name" --arg project "$project" --arg mode "$rec_mode" --arg source "$rec_source" \
             --arg tools "$rec_tools" --arg workdir "$workdir" --arg shared "$shared" \
             --arg worktrees "$worktrees" --arg data "$data" \
-            --arg connect "$(provision_connect_command "$name")" '
+            --arg connect "$(provision_connect_command "$name")" \
+            --argjson github "$(github_status "$rec_mode" "$rec_source")" '
             # A sandbox of the same name that af did not create has other mounts.
             ($sandboxes | map(select(.name == $name and (.paths | index($data) != null)))[0]) as $found |
             select($found != null or $link == "online" or $link == "offline") |
@@ -29,6 +44,7 @@ cmd_ls() {
                 created: ($found.created // null),
                 tools: ($tools | split(",") | map(select(. != ""))),
                 paseo: $link,
+                github: $github,
                 folders: {workdir: $workdir, shared: $shared, worktrees: $worktrees, data: $data},
                 connect: $connect
             }')"$'\n'
