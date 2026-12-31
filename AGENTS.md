@@ -2,7 +2,7 @@
 
 Agents usually run inside an AgentFoundry sandbox. Before answering questions about the sandbox, mounts, SSH, VS Code, logins or agent data, read [architecture](docs/architecture.md) and [usage](docs/usage.md) and check the live environment. Do not answer from general knowledge.
 
-For parallel sessions, task worktrees, handoffs and project services, follow the [agent workflow](docs/usage.md#agent-workflow).
+For handoffs and project services, follow the [agent workflow](docs/usage.md#agent-workflow). For parallel work on this repository, see [Parallel work](#parallel-work).
 
 # Documentation
 
@@ -28,6 +28,18 @@ Run `make check` before finishing. See [Tests and linting](docs/contributing.md#
 # Workflow
 
 Never push to `main` or merge a pull request: work on a branch and open a pull request for a human to merge, as the [workflow](docs/contributing.md#workflow) describes.
+
+## Parallel work
+
+Several sessions share the project checkout. Never switch branches, commit or stash in it. Give each task its own worktree and branch, started from `origin/main`, so it never builds on another session's work:
+
+```sh
+git fetch origin
+wt=~/workspace/agent-foundry_persistentdir/worktrees/$SANDBOX_NAME
+git worktree add "$wt/<task>" -b <branch> origin/main
+```
+
+Run one session per worktree, and run `make check` and Git commands there. Once the pull request is merged, run `git worktree remove "$wt/<task>"` and `git branch -D <branch>` from the project checkout, without switching its branch.
 
 @docs/contributing.md
 
