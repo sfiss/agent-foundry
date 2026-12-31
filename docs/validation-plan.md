@@ -45,11 +45,13 @@ The [commit authors](usage.md#commit-authors) (`d6d2d79`) were exercised in a th
 | Codex | A commit from a shell had Codex as author and the human as committer. VS Code and Paseo were not tried. |
 | Human | A commit from a sandbox shell, without an agent, had the human as author and committer. |
 
-Open on the host: `af ls`, `af rm` and the plugin's list, details and remove views. With stand-ins for `sbx` and `ssh`, a 0.23.0 daemon in a container listed, created and removed a sandbox through the plugin's RPCs.
+Listing and removing sandboxes (`2785068`) was exercised on the macOS host with SBX and Paseo Desktop 0.23.0.
 
-- [ ] Run [`test/host-smoke`](../test/host-smoke) with Paseo Desktop open.
-- [ ] In the app, create a throwaway sandbox, open its details, cancel a removal, then confirm it. The sandbox leaves the overview and the host list, and its folders stay.
-- [ ] Remove another with `sbx rm --force`. The overview shows it as missing, and **Remove** clears it.
+| Area | Observed result |
+|---|---|
+| `test/host-smoke` | Passed. `af ls` showed the sandbox as running, then as stopped after `sbx stop`. `af rm` removed it and its Paseo host and kept the agent data. |
+| Terminal | `af ls` listed the launch directory's sandboxes and left out one from another directory. Without `--mode`, `af rm` removed nothing and named the right command. A removal left the other sandboxes, their hosts and all folders and records in place. |
+| App | A sandbox was created, shown in the overview and details, kept after a cancelled removal and removed after a confirmed one. After `sbx rm --force`, the overview showed it as missing and **Remove** cleared its host. |
 
 ## Before dogfooding
 
