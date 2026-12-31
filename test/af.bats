@@ -114,6 +114,7 @@ EOF
     af
     [ "$status" -eq 2 ]
     [[ $output == *"Usage:"* ]] || false
+    [ ! -e "$mounts" ]
 }
 
 @test "remote mode is not implemented" {
@@ -514,6 +515,32 @@ paseo_pin() {
     [[ $output == *"'host_path': '$mounts/proj-delegate_data'"* ]] || false
     [ -d "$mounts/proj-delegate_data/.claude" ]
     [ ! -e "$mounts/proj-delegate_data/.codex" ]
+}
+
+@test "delegation starts from the local commit and keeps the sandbox's own work" {
+    git -C "$launch/proj" switch -qc feature
+    echo committed > "$launch/proj/file"
+    git -C "$launch/proj" add file
+    git -C "$launch/proj" -c user.email=test@example.com -c user.name=test commit -qm unpushed
+    commit=$(git -C "$launch/proj" rev-parse HEAD)
+    echo pending > "$launch/proj/file"
+    af --with claude ./proj
+    [ "$status" -eq 0 ]
+    [ "$(git -C "$mounts/proj_workdir" branch --show-current)" = feature ]
+    [ "$(git -C "$mounts/proj_workdir" rev-parse HEAD)" = "$commit" ]
+    [ "$(cat "$mounts/proj_workdir/file")" = committed ]
+    [ "$(cat "$launch/proj/file")" = pending ]
+    git -C "$mounts/proj_workdir" switch -qc agent
+    echo agent > "$mounts/proj_workdir/file"
+    git -C "$launch/proj" switch -qc other
+    # Without quotes, no option means a plain reuse.
+    for option in '' --recreate; do
+        # shellcheck disable=SC2086
+        af $option ./proj
+        [ "$status" -eq 0 ]
+        [ "$(git -C "$mounts/proj_workdir" branch --show-current)" = agent ]
+        [ "$(cat "$mounts/proj_workdir/file")" = agent ]
+    done
 }
 
 @test "a sandbox without agents gets an empty data directory and no exports" {

@@ -1,8 +1,8 @@
 #!/bin/bash
 # Exercise af against real SBX on the host with a throwaway project: create, reuse, recreate
 # with agent data kept, the VS Code kit, the Paseo daemon on loopback only and its registration on
-# the host's Paseo daemon, and a Compose service behind a loopback-only published port. Ends
-# with af ls and af rm, and removes what it creates.
+# the host's Paseo daemon, and a Compose service behind a loopback-only published port. Then
+# lists and removes it with af, checks a Delegated sandbox, and removes what it creates.
 set -euo pipefail
 
 repo=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
@@ -146,5 +146,18 @@ if grep -Fxq -- "$sandbox" < <(sbx ls --quiet); then die "$sandbox still exists 
 [[ $control == false || -z $(paseo_registrations) ]] || die "The host's Paseo daemon still has $sandbox."
 [[ $(<"$launch/af-mounts/${sandbox}_data/.claude/af-smoke-marker") == kept ]] || die "af rm changed the agent data."
 [[ $("$af" ls --json) == '[]' ]] || die "af ls still lists a removed sandbox."
+
+step "Create a Delegated sandbox and check that it edits only its own clone"
+sandbox="$name-delegate"
+clone="$launch/af-mounts/${name}_workdir"
+run_af 'With:       claude' --with claude "$name"
+in_sandbox "cd ~/workspace/${name}_workdir && git log -1 --format=%s | grep -qx 'chore: init' && echo kept > af-smoke-edit" ||
+    die "The Delegated workdir does not hold the project's commit, or is not writable."
+[[ $(<"$clone/af-smoke-edit") == kept && ! -e $launch/$name/af-smoke-edit ]] ||
+    die "The edit is not in the managed clone only."
+run_af 'With:       claude' --recreate "$name"
+[[ $(in_sandbox "cat ~/workspace/${name}_workdir/af-smoke-edit") == kept ]] || die "The edit did not survive --recreate."
+run_af "Removed sandbox $sandbox." rm "$name"
+[[ -e $clone/af-smoke-edit ]] || die "af rm changed the managed clone."
 
 printf '\nAll host checks passed.\n'
