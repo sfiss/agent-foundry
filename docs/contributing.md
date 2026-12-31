@@ -4,7 +4,7 @@
 
 Every change goes through a pull request that a human merges. Agents never push to `main` or merge pull requests.
 
-1. Branch from `main`.
+1. Branch from `origin/main` in a task worktree, as in [Parallel work](../AGENTS.md#parallel-work).
 2. Run `make check`, commit and push the branch.
 3. Check that the branch holds only this task's commits, since merging it also merges any others it was built on:
 
