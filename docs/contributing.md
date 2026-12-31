@@ -6,7 +6,14 @@ Every change goes through a pull request that a human merges. Agents never push 
 
 1. Branch from `main`.
 2. Run `make check`, commit and push the branch.
-3. Open a pull request with `gh pr create` and a [description](#pull-request-descriptions).
+3. Check that the branch holds only this task's commits, since merging it also merges any others it was built on:
+
+   ```sh
+   git fetch origin
+   git log --oneline origin/main..HEAD
+   ```
+
+   Then open a pull request with `gh pr create` and a [description](#pull-request-descriptions). If it builds on another pull request on purpose, name that one in the summary.
 4. A human reviews and merges it with **Create a merge commit**, which keeps the pull request as a unit, or **Rebase and merge**, for a straight history. Both keep each commit and its author. Keep the merge commit's title as the pull request's Conventional Commit title, since the commit policy checks it.
 5. Remove the task's worktree and branch, and update `main`. After a rebase merge the commits on `main` have new hashes, so `git branch -d` refuses; check that the pull request is merged, then force the deletion. Run this from the project checkout, which stays on `main`:
 
