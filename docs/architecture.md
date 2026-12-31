@@ -14,7 +14,7 @@ flowchart TB
         Policy["SBX outbound network policy"]
         Checkout["Workdir · afmounts"]
 
-        subgraph Project["Project A · persistent Docker SBX microVM"]
+        subgraph Project["Sandbox app · persistent Docker SBX microVM"]
             Access["Shell"]
             Sessions["Codex · Claude Code"]
             Files["Mounted workdir, shared, worktrees and agent data"]
@@ -24,7 +24,7 @@ flowchart TB
             Sessions --> Engine
         end
 
-        Other["Project B · independent microVM"]
+        Other["Sandbox app-review, or another project's · independent microVM"]
         Lifecycle --> Project
         Lifecycle --> Other
         Native --> Access
@@ -78,7 +78,35 @@ A project is a name: the directory's, the repository's or the given one, or `--p
 
 ### Sandbox layout
 
-The same paths in every sandbox, so instructions, skills and the Paseo kit need no project name. See the [decision](adr/0005-fixed-sandbox-layout.md).
+The same paths in every sandbox, so instructions, skills and the Paseo kit need no project name. See the [decision](adr/0005-fixed-sandbox-layout.md). For example, two sandboxes of the project `app`, one in `local` mode and one in `clone` mode:
+
+```mermaid
+flowchart LR
+    subgraph Host["Host"]
+        Dir["~/src/app"]
+        subgraph AF["afmounts"]
+            Shared["projects/app/shared/"]
+            A["sandboxes/app/<br/>worktrees/ · data/"]
+            B["sandboxes/app-review/<br/>workdir/ · worktrees/ · data/"]
+        end
+    end
+    subgraph SA["Sandbox app · local"]
+        A1["~/workspace/app"]
+        A2["~/workspace/shared"]
+        A3["~/workspace/worktrees · ~/.agent-data"]
+    end
+    subgraph SB["Sandbox app-review · clone"]
+        B1["~/workspace/app"]
+        B2["~/workspace/shared"]
+        B3["~/workspace/worktrees · ~/.agent-data"]
+    end
+    Dir --> A1
+    Shared --> A2
+    Shared --> B2
+    A --> A3
+    B -->|"workdir/"| B1
+    B --> B3
+```
 
 | Sandbox path | Host source | Use for | Shared with |
 |---|---|---|---|
@@ -194,13 +222,15 @@ The Paseo plugin and scripts rely only on these:
 flowchart LR
     Client["Paseo Desktop app"] --> Control
     subgraph Host["Execution host"]
-        Control["Control daemon<br/>no providers · refusal plugin"]
+        Control["Control daemon<br/>no providers · af plugin"]
+        Control -->|"plugin runs af create, rm, ls"| af
         af -->|"paseo host add"| Control
     end
     subgraph VM["Sandbox, --with paseo"]
         Daemon["Sandbox daemon<br/>127.0.0.1:6767"] --> Agents["Codex · Claude Code"]
     end
     Control -->|"connected host, over SSH"| Daemon
+    af -->|"paseo project create, over SSH"| Daemon
 ```
 
 | Part | Where and how | State |
