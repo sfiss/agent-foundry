@@ -18,10 +18,12 @@ Sandboxes mounted `~/workspace/<project>_workdir`, `<project>_persistentdir` and
 - The same paths in every mode and every sandbox.
 - Agent data in `claude/`, `codex/` and `paseo/`, pointed at by `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `PASEO_HOME`.
 - Paths change freely; nothing is kept for compatibility with the old layout.
+- The checkout, not `~/workspace`, is the Paseo project and where agents start. The agent kits allow all of `/home/agent/workspace`, so an agent in the checkout or a worktree can write to `shared/` without a prompt.
 
 ## Alternatives
 
 - **Keep the old names:** existing instructions and sessions keep working, but the naming problems stay.
+- **`~/workspace` as the Paseo project:** puts `shared/` under the agent's start folder, but Paseo's worktree isolation needs a Git repository, agents would start outside the checkout, and sessions in worktrees start elsewhere anyway.
 - **Worktrees in the shared folder:** one mount fewer, but needs the per-sandbox subfolder rule and exposes worktrees across sandboxes.
 
 ## Consequences
