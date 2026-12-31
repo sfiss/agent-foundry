@@ -53,6 +53,9 @@ export const sandbox = z.object({
   created: z.string().nullable(),
   tools: z.array(z.string()),
   paseo: z.enum(["online", "offline", "none", "unknown"]),
+  // The sandbox's GitHub repository and whether this host stores a token for it; null without one.
+  // unknown: this host has no supported secret store.
+  github: z.object({ repo: z.string(), token: z.enum(["stored", "missing", "unknown"]) }).nullable(),
   folders: z.object({ workdir: z.string(), shared: z.string(), worktrees: z.string(), data: z.string() }),
   connect: z.string(),
 });
@@ -69,6 +72,19 @@ export const recreateSandbox = defineRpc({
   name: "sandbox.recreate",
   input: z.object({ name: z.string(), tools: z.array(z.enum(tools)) }),
   output: z.object({ jobId: z.string() }),
+});
+
+// The subfolders of a folder on this host, for choosing a local mode directory. Hidden ones are left
+// out. Starts in the home folder; a relative path or ~ starts there too.
+export const listFolders = defineRpc({
+  name: "host.folders",
+  input: z.object({ path: z.string().optional() }),
+  output: z.object({
+    path: z.string(),
+    parent: z.string().nullable(),
+    folders: z.array(z.object({ name: z.string(), path: z.string(), git: z.boolean() })),
+    truncated: z.boolean(),
+  }),
 });
 
 export const removeSandbox = defineRpc({

@@ -120,7 +120,7 @@ SBX adds a token to the sandbox's GitHub requests, so the token never enters the
    af github-token https://github.com/<owner>/project-a.git
    af github-token project-a
    ```
-3. Run `af create` for the sandbox, or store the token before creating it. Its summary shows where the token comes from. An `empty` sandbox has no repository and gets none.
+3. Run `af create` for the sandbox, or store the token before creating it. Its summary shows where the token comes from, and so do the sandbox's details in the [Paseo app](#use-the-paseo-app). An `empty` sandbox has no repository and gets none.
 
 To remove a token, delete it from the secret store, then remove the sandbox's secret with `sbx secret rm`:
 
@@ -172,6 +172,7 @@ af rm project-a
 | `created` | Timestamp, or `null` when missing |
 | `tools` | Recorded selection |
 | `paseo` | `online`, `offline`, `none` when it is not a host, or `unknown` when Paseo cannot be reached |
+| `github` | `null` without a GitHub repository, otherwise `repo` as `github.com/<owner>/<name>` and `token`: `stored` or `missing` in this host's secret store, or `unknown` without one. `af` checks only that a token exists, never reads it. |
 | `folders` | Host paths of `workdir`, `shared`, `worktrees` and `data` |
 | `connect` | Command that opens a shell in the sandbox |
 
@@ -181,7 +182,7 @@ After [`af setup paseo`](#paseo), the app reaches every sandbox created `--with 
 
 | Step | Where | How |
 |---|---|---|
-| 1. Create a sandbox | App: **Sandboxes → New**, or a terminal | Mode with its folder, URL or name; optional sandbox name, project and branch; tools. The app always adds `paseo`; in a terminal, pass `--with paseo`. |
+| 1. Create a sandbox | App: **Sandboxes → New**, or a terminal | Mode with its folder (typed, or chosen in the folder list, which marks Git repositories), URL or name; optional sandbox name, project and branch; tools. The app always adds `paseo`; in a terminal, pass `--with paseo`. |
 | 2. Sign in to the agents | Host terminal | [`af login <sandbox> claude`](#sign-in-to-the-agents), and `codex`. Once per sandbox. |
 | 3. Work in the checkout | App: the sandbox's host, its project, **Chat** | `af` added `/home/agent/workspace/<project>` as the project. Agents start there; in `local` mode, their edits show in your folder on the host. |
 | 4. One task, one worktree | App: new workspace with **Isolation: New worktree** | Lands in `~/workspace/worktrees`, on the host in `afmounts/sandboxes/<sandbox>/worktrees/`. |

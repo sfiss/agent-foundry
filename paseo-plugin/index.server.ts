@@ -1,8 +1,9 @@
-import { homedir } from "node:os";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
+import { expandHome, listFolders as readFolders } from "./server/folders";
 import { Jobs, loadConfig, readSandboxes } from "./server/jobs";
 import {
   createSandbox,
+  listFolders,
   listJobs,
   listSandboxes,
   readConfig,
@@ -11,11 +12,6 @@ import {
   watchJob,
   type CreateInput,
 } from "./shared/sandboxes";
-
-// af runs without a shell, so expand a leading ~ in a directory as a shell would.
-function expandHome(path: string): string {
-  return path === "~" || path.startsWith("~/") ? homedir() + path.slice(1) : path;
-}
 
 // Options first, then the mode and its source after --, so a source cannot pass as an option.
 function createArgs({ mode, source, name, project, branch, tools }: CreateInput): string[] {
@@ -53,6 +49,7 @@ export default function contribute(server: PluginServerContext) {
     jobs.start(loadConfig(server.dataDir), ["create", "--recreate", "--with", withPaseo(tools), "--", name]),
   );
   server.handle(removeSandbox, ({ name }) => jobs.start(loadConfig(server.dataDir), ["rm", name]));
+  server.handle(listFolders, (input) => readFolders(input));
   server.handle(listJobs, () => jobs.list());
   server.handle(watchJob, (input, context) => jobs.watch(input, context));
 

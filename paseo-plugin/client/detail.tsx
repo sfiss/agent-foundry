@@ -49,6 +49,19 @@ export function Detail({ name, theme, open }: ViewProps & { name: string }) {
   );
 }
 
+// The token is set on the sandbox when af create runs, so a token added later needs another create.
+function githubLabel({ name, github }: Sandbox): string {
+  if (!github) return "None, no GitHub repository";
+  switch (github.token) {
+    case "stored":
+      return `${github.repo}, token stored on this host`;
+    case "missing":
+      return `${github.repo}, no token. Add one with af github-token ${name}, then Recreate or run af create again.`;
+    case "unknown":
+      return `${github.repo}, this host has no supported secret store`;
+  }
+}
+
 function Info({ sandbox }: { sandbox: Sandbox }) {
   const { name, status, project, mode, source, tools, created, paseo, folders, connect } = sandbox;
   const rows: [string, string][] = [
@@ -59,6 +72,7 @@ function Info({ sandbox }: { sandbox: Sandbox }) {
     ["Tools", tools.join(", ") || "None"],
     ["Created", created ? new Date(created).toLocaleString() : "—"],
     ["Paseo", paseoLabels[paseo]],
+    ["GitHub", githubLabel(sandbox)],
     ["Connect", connect],
     ["Workdir", folders.workdir],
     ["Shared folder", folders.shared],

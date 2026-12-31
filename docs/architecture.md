@@ -253,7 +253,7 @@ Launches on a connected host do not pass the control daemon's hook. Sandbox daem
 
 ### Plugin
 
-- **One interface:** the plugin runs `af` and reads [`af ls --json`](usage.md#list-sandboxes-for-programs). It knows nothing about SBX.
+- **One interface:** the plugin runs `af` and reads [`af ls --json`](usage.md#list-sandboxes-for-programs). It knows nothing about SBX. The only thing it reads on the host itself is folder names, for choosing a `local` directory.
 - **Config:** `af setup paseo` records `af`'s path and a PATH, because Paseo Desktop starts with a minimal one. `af` finds its host folders through its own config, so the plugin runs it from any directory.
 - **Jobs:** create and remove run in the background with their output kept in memory, so a plugin reload forgets past runs but no sandboxes.
 - **Permission:** every call needs `daemon.manage`, the owner's permission.
@@ -270,7 +270,7 @@ Launches on a connected host do not pass the control daemon's hook. Sandbox daem
 | Remaining risk | Handling |
 |---|---|
 | A host process can reach the control daemon's port and drive agents in every sandbox | Same trust as the host user, who can SSH into each. On a shared host, set a daemon password. |
-| The plugin runs with the host user's rights | Own reviewed code. Limit what remote clients may call before allowing them. |
+| The plugin runs with the host user's rights, and lists folder names anywhere that user can read | Own reviewed code. Limit what remote clients may call before allowing them. |
 | Agents in one sandbox can drive each other through its daemon | Accepted inside the trust boundary. Use separate sandboxes for untrusted work. |
 | Paseo homes hold credentials and history | Treat the data directory and the host's `~/.paseo` as credentials. |
 
