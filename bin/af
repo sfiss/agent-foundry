@@ -616,13 +616,28 @@ register_paseo_host() {
     fi
 }
 
+# Print a PATH with only the folders of the commands af runs, then the system folders.
+af_path() {
+    local tool found dir out=''
+    for tool in sbx jq git ssh paseo "$@"; do
+        found=$(command -v "$tool") || fail "$tool is missing from PATH."
+        dir=$(dirname -- "$found")
+        case ":$out:" in *":$dir:"*) ;; *) out="$out${out:+:}$dir" ;; esac
+    done
+    for dir in /usr/bin /bin /usr/sbin /sbin; do
+        case ":$out:" in *":$dir:"*) ;; *) out="$out:$dir" ;; esac
+    done
+    printf '%s' "$out"
+}
+
 # Make the host's Paseo daemon the control daemon: no providers, the required af plugin from this
 # checkout, and the config the plugin runs af with. Checks everything before changing anything.
 setup_paseo() {
-    local dir plugin_dir pin status version home plugins installed providers config
+    local dir plugin_dir pin status version home plugins installed providers config path
     command -v paseo >/dev/null ||
         fail "Install Paseo Desktop and its paseo command from Settings > Integrations > Command line."
-    check_jq
+    check_host
+    if find_secret_store; then path=$(af_path "${secret_cli##*/}"); else path=$(af_path); fi
     dir=$(script_dir)
     plugin_dir=$(cd -P -- "$dir/../paseo-plugin" && pwd -P) || fail "Cannot find the af plugin next to $dir."
     pin=$(jq -r '.dependencies["@getpaseo/cli"]' "$dir/../kits/foundry-paseo/package.json") ||
@@ -642,7 +657,7 @@ setup_paseo() {
     # The plugin reads this at every create, from its own data directory.
     config="$home/plugin-data/af/af.json"
     mkdir -p "${config%/*}"
-    jq -n --arg afPath "$dir/af" --arg launchDir "$(pwd -P)" --arg path "$PATH" \
+    jq -n --arg afPath "$dir/af" --arg launchDir "$(pwd -P)" --arg path "$path" \
         '{afPath: $afPath, launchDir: $launchDir, path: $path}' > "$config"
     paseo daemon config set agents.providers "$providers" >/dev/null || fail "Cannot switch off the providers."
     paseo daemon config set pluginsEnabled true >/dev/null || fail "Cannot enable plugins on the local Paseo daemon."
@@ -658,8 +673,9 @@ setup_paseo() {
     printf 'Providers:    all switched off\n'
     printf 'Plugin:       af from %s, required\n' "$plugin_dir"
     printf 'af runs in:   %s\n' "$(pwd -P)"
-    printf '\nCreate sandboxes under Sandboxes in Paseo. Run af setup paseo again after moving this checkout\n'
-    printf 'or the launch directory, or when the PATH that reaches sbx, jq, git and paseo changes.\n'
+    printf 'af PATH:      %s\n' "$path"
+    printf '\nCreate sandboxes under Sandboxes in Paseo. Run af setup paseo again after moving this checkout,\n'
+    printf 'the launch directory, sbx, jq, git, ssh or paseo.\n'
 }
 
 # print_summary <root> <selection> <has_data_mount> <github> <paseo>

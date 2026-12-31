@@ -24,7 +24,7 @@ Optional, for `--with paseo`. Install [Paseo Desktop](https://paseo.sh/) and its
 
 When `paseo` is on PATH, `af` registers each sandbox created with `--with paseo` as a connected host of the local daemon, once. Otherwise, and when the daemon is not running, it prints the `paseo host add` command.
 
-With Paseo Desktop open, run this once from the directory where `af` should create `af-mounts/`, in a shell whose PATH reaches `sbx`, `jq`, `git` and `paseo`:
+With Paseo Desktop open, run this once from the directory where `af` should create `af-mounts/`, in a shell whose PATH reaches `sbx`, `jq`, `git`, `ssh` and `paseo`:
 
 ```sh
 af setup paseo
@@ -34,9 +34,9 @@ It turns the local daemon into the control daemon, which runs no agents:
 
 - **Providers:** every provider is switched off, replacing any other provider settings.
 - **Plugin:** installs the [`af` plugin](../paseo-plugin/) from this checkout and marks it required, so the daemon does not start without it. The plugin refuses every launch, including providers a Paseo update adds. It accepts only the Paseo version the kit pins, so update Paseo and the kit together.
-- **Sandbox creation:** records `af`'s path, the current directory and the current PATH for the plugin. Paseo Desktop starts with a minimal PATH, so the plugin uses this one.
+- **Sandbox creation:** records `af`'s path, the current directory and a PATH for the plugin. Paseo Desktop starts with a minimal PATH, so this one holds the folders of `sbx`, `jq`, `git`, `ssh`, `paseo` and the secret store tool, then the system folders.
 
-`af setup paseo` checks the daemon, its version and any installed `af` plugin before changing anything. Run it again after pulling plugin changes, which reloads the plugin, or to change the directory or PATH. Check the result with `paseo provider ls` and `paseo plugin ls`.
+`af setup paseo` checks the tools, the daemon, its version and any installed `af` plugin before changing anything. Run it again after pulling plugin changes, which reloads the plugin, to change the directory, or after moving one of those tools. Check the result with `paseo provider ls` and `paseo plugin ls`.
 
 To create a sandbox, open **Sandboxes** in the Paseo sidebar, enter a project directory, choose the mode and tools, and select **Create**. The plugin runs `af --with paseo` with the chosen tools and streams its output. `af` registers the new sandbox, which then appears as a host. A run continues when you leave the screen, and **Runs** shows its output again. Quitting Paseo Desktop stops its daemon and can interrupt a running `af`; run the same create again. A plugin reload or daemon restart forgets past runs, not their sandboxes.
 

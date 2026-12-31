@@ -44,15 +44,20 @@ with_paseo() {
     export PATH="$repo/test/stubs-paseo:$PATH"
 }
 
-# Drop every PATH entry that holds a paseo command, such as one installed by Paseo Desktop.
-without_paseo() {
+# Drop every PATH entry that holds a command: without_command <name>
+without_command() {
     local dir rest=$PATH out=''
     while [[ -n $rest ]]; do
         dir=${rest%%:*}
         if [[ $rest == *:* ]]; then rest=${rest#*:}; else rest=''; fi
-        if [[ ! -x $dir/paseo ]]; then out="$out${out:+:}$dir"; fi
+        if [[ ! -x $dir/$1 ]]; then out="$out${out:+:}$dir"; fi
     done
     export PATH=$out
+}
+
+# Drop paseo from PATH, including one installed by Paseo Desktop.
+without_paseo() {
+    without_command paseo
 }
 
 paseo_hosts() {
@@ -199,7 +204,8 @@ paseo_af_config() {
 
 @test "setup paseo makes the local daemon refuse launches and create sandboxes through af" {
     with_paseo
-    af setup paseo
+    mkdir "$BATS_TEST_TMPDIR/unrelated"
+    PATH="$BATS_TEST_TMPDIR/unrelated:$PATH" af setup paseo
     [ "$status" -eq 0 ]
     python3 - "$AFT_STATE" "$repo/paseo-plugin" <<'EOF'
 import json, sys
@@ -212,7 +218,11 @@ assert [(p["id"], p["path"], p["required"]) for p in plugins] == [("af", plugin,
 EOF
     [ "$(paseo_af_config afPath)" = "$repo/bin/af" ]
     [ "$(paseo_af_config launchDir)" = "$launch" ]
-    [ "$(paseo_af_config path)" = "$PATH" ]
+    path=$(paseo_af_config path)
+    for tool in sbx jq git ssh paseo; do
+        [ "$(env PATH="$path" sh -c 'command -v "$1"' sh "$tool")" = "$(command -v "$tool")" ]
+    done
+    [[ :$path: != *":$BATS_TEST_TMPDIR/unrelated:"* ]] || false
 }
 
 @test "setup paseo again reloads the plugin and records the new launch directory" {
@@ -243,6 +253,11 @@ EOF
     af setup paseo
     [ "$status" -eq 1 ]
     [[ $output == *"/elsewhere/paseo-plugin"* ]] || false
+    rm "$AFT_STATE/paseo-plugins.json"
+    without_command sbx
+    af setup paseo
+    [ "$status" -eq 1 ]
+    [[ $output == *"Install SBX"* ]] || false
     [ ! -e "$AFT_STATE/paseo-config.json" ]
     [ ! -e "$AFT_STATE/paseo-home" ]
 }
