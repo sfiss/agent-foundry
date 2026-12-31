@@ -43,10 +43,16 @@ plugins = load("paseo-plugins.json", [])
 if args == ["host", "ls", "--json"]:
     print(json.dumps(hosts))
 elif args[:2] == ["host", "add"] and len(args) == 5 and args[3] == "--label":
-    # Like Paseo, a repeated add creates another registration.
-    hosts.append({"registrationId": "hst_%d" % len(hosts), "label": args[4],
+    # Like Paseo, a repeated add creates another registration. IDs are never reused.
+    added = load("paseo-hosts-added.json", 0)
+    save("paseo-hosts-added.json", added + 1)
+    hosts.append({"registrationId": "hst_%d" % added, "label": args[4], "status": "online",
                   "targetDescription": args[2] + " (daemon port 6767)"})
     save("paseo-hosts.json", hosts)
+elif args[:2] == ["host", "rm"] and len(args) == 3:
+    if os.environ.get("AFT_FAIL_HOST_RM") or not any(h["registrationId"] == args[2] for h in hosts):
+        sys.exit("paseo stub: cannot remove host " + args[2])
+    save("paseo-hosts.json", [h for h in hosts if h["registrationId"] != args[2]])
 elif args == ["provider", "ls", "--json"]:
     print(json.dumps([{"provider": p, "status": "available"} for p in ("claude", "codex", "opencode")]))
 elif args[:3] == ["daemon", "config", "set"] and len(args) == 5:

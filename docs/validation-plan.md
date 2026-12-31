@@ -45,6 +45,14 @@ The [commit authors](usage.md#commit-authors) (`d6d2d79`) were exercised in a th
 | Codex | A commit from a shell had Codex as author and the human as committer. VS Code and Paseo were not tried. |
 | Human | A commit from a sandbox shell, without an agent, had the human as author and committer. |
 
+Listing and removing sandboxes (`2785068`) was exercised on the macOS host with SBX and Paseo Desktop 0.23.0.
+
+| Area | Observed result |
+|---|---|
+| `test/host-smoke` | Passed. `af ls` showed the sandbox as running, then as stopped after `sbx stop`. `af rm` removed it and its Paseo host and kept the agent data. |
+| Terminal | `af ls` listed the launch directory's sandboxes and left out one from another directory. Without `--mode`, `af rm` removed nothing and named the right command. A removal left the other sandboxes, their hosts and all folders and records in place. |
+| App | A sandbox was created, shown in the overview and details, kept after a cancelled removal and removed after a confirmed one. After `sbx rm --force`, the overview showed it as missing and **Remove** cleared its host. |
+
 ## Before dogfooding
 
 - [ ] Setup uses only the documented host prerequisites and changes. Agent backends, project dependencies and services run inside the sandbox.

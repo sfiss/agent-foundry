@@ -1,10 +1,11 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
-import type { RpcInput } from "@getpaseo/plugin";
+import { promisify } from "node:util";
 import type { PluginSubscriptionContext } from "@getpaseo/plugin/server";
-import { afConfig, type AfConfig, type createSandbox, type JobEvent, type JobSummary } from "../shared/sandboxes";
+import { z } from "zod";
+import { afConfig, sandbox, type AfConfig, type JobEvent, type JobSummary, type Sandbox } from "../shared/sandboxes";
 
 const setupHint = "Run af setup paseo from the directory where af should create af-mounts/.";
 
@@ -23,6 +24,26 @@ export function loadConfig(dataDir: string): AfConfig {
   return config;
 }
 
+// af runs in the launch directory with the PATH it was set up with.
+function afOptions({ launchDir, path }: AfConfig) {
+  return { cwd: launchDir, env: path ? { ...process.env, PATH: path } : process.env };
+}
+
+export async function readSandboxes(config: AfConfig): Promise<Sandbox[]> {
+  let stdout: string;
+  try {
+    ({ stdout } = await promisify(execFile)(config.afPath, ["ls", "--json"], { ...afOptions(config), timeout: 30_000 }));
+  } catch (error) {
+    const { killed, stderr, message } = error as { killed?: boolean; stderr?: string; message: string };
+    throw new Error(killed ? "af ls did not answer within 30 seconds." : stderr?.trim() || message);
+  }
+  try {
+    return z.array(sandbox).parse(JSON.parse(stdout));
+  } catch {
+    throw new Error("The plugin cannot read this af's sandbox list. Run af setup paseo again to reload the plugin.");
+  }
+}
+
 interface Job extends JobSummary {
   events: JobEvent[];
   size: number;
@@ -37,8 +58,7 @@ const maxOutput = 512 * 1024;
 export class Jobs {
   private jobs = new Map<string, Job>();
 
-  start({ afPath, launchDir, path }: AfConfig, input: RpcInput<typeof createSandbox>): { jobId: string } {
-    const args = ["--mode", input.mode, "--with", [...input.tools, "paseo"].join(","), input.project];
+  start(config: AfConfig, args: string[]): { jobId: string } {
     const job: Job = {
       id: randomUUID(),
       command: ["af", ...args].join(" "),
@@ -50,15 +70,11 @@ export class Jobs {
     };
     this.add(job);
 
-    const child = spawn(afPath, args, {
-      cwd: launchDir,
-      env: path ? { ...process.env, PATH: path } : process.env,
-      stdio: ["ignore", "pipe", "pipe"],
-    });
+    const child = spawn(config.afPath, args, { ...afOptions(config), stdio: ["ignore", "pipe", "pipe"] });
     const output = (chunk: Buffer) => this.emit(job, { type: "output", text: chunk.toString() });
     child.stdout.on("data", output);
     child.stderr.on("data", output);
-    child.once("error", (error) => this.finish(job, "failed", `Cannot run ${afPath}: ${error.message}`));
+    child.once("error", (error) => this.finish(job, "failed", `Cannot run ${config.afPath}: ${error.message}`));
     child.once("close", (code, signal) => {
       if (code === 0) this.finish(job, "succeeded", "af finished.");
       else this.finish(job, "failed", signal ? `af stopped by ${signal}.` : `af exited with code ${code}.`);

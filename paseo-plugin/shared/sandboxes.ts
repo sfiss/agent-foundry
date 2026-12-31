@@ -33,6 +33,33 @@ export const createSandbox = defineRpc({
   output: z.object({ jobId: z.string() }),
 });
 
+// The format of `af ls --json`. af defines it, so it does not follow a change of sandbox runtime.
+export const sandbox = z.object({
+  name: z.string(),
+  project: z.string(),
+  mode: z.enum(modes),
+  // missing: the sandbox is gone, but this daemon still has it as a host.
+  status: z.enum(["running", "stopped", "missing", "unknown"]),
+  created: z.string().nullable(),
+  tools: z.array(z.string()).nullable(),
+  paseo: z.enum(["online", "offline", "none", "unknown"]),
+  folders: z.object({ workdir: z.string(), persistent: z.string(), data: z.string() }),
+  connect: z.string(),
+});
+export type Sandbox = z.infer<typeof sandbox>;
+
+export const listSandboxes = defineRpc({
+  name: "sandbox.list",
+  input: z.object({}),
+  output: z.array(sandbox),
+});
+
+export const removeSandbox = defineRpc({
+  name: "sandbox.remove",
+  input: sandbox.pick({ project: true, mode: true }),
+  output: z.object({ jobId: z.string() }),
+});
+
 export const jobSummary = z.object({
   id: z.string(),
   command: z.string(),

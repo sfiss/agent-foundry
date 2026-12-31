@@ -18,7 +18,22 @@ def values(flag):
     return [args[i + 1] for i, arg in enumerate(args) if arg == flag]
 
 
-if args[0] == "ls":
+if args == ["ls", "--json"]:
+    # The fields af reads, as SBX v0.57.0 prints them. AFT_SBX_LS replaces the output.
+    listed = []
+    for entry in sorted(os.listdir(state)):
+        if entry.endswith(".sandbox.json"):
+            with open(os.path.join(state, entry)) as f:
+                sandbox = json.load(f)
+            listed.append({
+                "name": entry[: -len(".sandbox.json")],
+                "agent": "shell",
+                "status": sandbox.get("status", "running"),
+                "mounts": [m["host_path"] + ":" + m["container_target"] for m in sandbox["host_mounts"]],
+                "created_at": "2026-12-31T08:31:44Z",
+            })
+    print(os.environ.get("AFT_SBX_LS", json.dumps(listed)))
+elif args[0] == "ls":
     for entry in sorted(os.listdir(state)):
         if entry.endswith(".sandbox.json"):
             print(entry[: -len(".sandbox.json")])
@@ -26,7 +41,10 @@ elif args[0] == "inspect":
     with open(path(args[-1])) as f:
         print(f.read())
 elif args[0] == "rm":
+    if os.environ.get("AFT_FAIL_RM"):
+        sys.exit("sbx stub: rm failed")
     os.remove(path(args[-1]))
+    print("Removed sandbox " + args[-1])
 elif args[0] == "create":
     if os.environ.get("AFT_FAIL_CREATE"):
         sys.exit("sbx stub: create failed")
