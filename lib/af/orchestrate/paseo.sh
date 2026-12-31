@@ -9,10 +9,6 @@ orchestrator_hosts() {
     paseo host ls --json 2>/dev/null
 }
 
-orchestrator_installed() {
-    command -v paseo >/dev/null
-}
-
 # Print the registration IDs of a sandbox in the output of orchestrator_hosts:
 # orchestrator_host_ids <hosts> <sandbox> <ssh target>
 orchestrator_host_ids() {
