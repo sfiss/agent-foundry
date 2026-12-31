@@ -6,7 +6,7 @@ Every change goes through a pull request that a human merges. Agents never push 
 
 1. Branch from `main`.
 2. Run `make check`, commit and push the branch.
-3. Open a pull request with `gh pr create --fill`. For a change that needs validation on the host, say so in the description.
+3. Open a pull request with `gh pr create` and a [description](#pull-request-descriptions).
 4. A human reviews and merges it with **Create a merge commit**, which keeps the pull request as a unit, or **Rebase and merge**, for a straight history. Both keep each commit and its author. Keep the merge commit's title as the pull request's Conventional Commit title, since the commit policy checks it.
 5. Update `main` and delete the branch. After a rebase merge the commits on `main` have new hashes, so `git branch -d` refuses; check that the pull request is merged, then force the deletion:
 
@@ -30,6 +30,18 @@ GitHub Actions runs on each push to `main` and on pull requests:
 | [Commit policy](../.github/workflows/commit-messages.yml) | Conventional Commit messages | Each new commit's subject |
 
 Fix a failing run on `main` before merging other work.
+
+### Pull request descriptions
+
+Every pull request describes its change, how it was verified and how a human can try it:
+
+| Section | Content |
+|---|---|
+| Summary | What changes and why, including anything users must do, such as `--recreate`. |
+| Verification | The automated checks that ran, such as `make check`, and their results. Include one-off checks, and name what was not covered. |
+| Walkthrough | Manual acceptance test for the reviewer: setup, then numbered steps with full commands and the expected result of each. Say where each step runs, on the host or in the sandbox. If there is nothing to try by hand, say so and why. |
+
+Report only checks that ran. Leave walkthrough steps as unticked checkboxes for the human who performs them. Update the description when later commits change the behavior or the results.
 
 ### Ruleset for `main`
 
