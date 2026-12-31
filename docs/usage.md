@@ -186,7 +186,7 @@ git worktree add "$wt/<task>" -b <branch>                # implement
 git worktree add --detach "$wt/review-<task>" <branch>   # review the same commit
 ```
 
-Run one session per worktree. After the review, merge locally, then remove both worktrees with `git worktree remove` and the branch with `git branch -d`.
+Run one session per worktree. After the review, push the branch and open a pull request for a human to merge, as the [workflow](contributing.md#workflow) describes. Once it is merged, remove both worktrees with `git worktree remove` and the branch with `git branch -d`.
 
 In Collaborative mode, Git records the worktrees in the host checkout's `.git` under sandbox paths. On the host, `git worktree list` marks them prunable and Git commands inside them fail. Manage worktrees in the sandbox, and do not run `git worktree prune` on the host while they are in use.
 

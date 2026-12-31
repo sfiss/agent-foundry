@@ -2,7 +2,15 @@
 
 ## Workflow
 
-Develop trunk-based: commit to `main` and push after `make check` passes. Use a short-lived branch only for a change that needs validation on the host before it lands, and merge it once validated. Pull requests are optional.
+Every change goes through a pull request that a human merges. Agents never push to `main` or merge pull requests.
+
+1. Branch from `main`.
+2. Run `make check`, commit and push the branch.
+3. Open a pull request with `gh pr create --fill`. For a change that needs validation on the host, say so in the description.
+4. A human reviews and merges it with **Rebase and merge**. This keeps each commit, its author and a linear history, and adds no merge commit that the commit policy would reject.
+5. Update `main` and delete the branch.
+
+Agents push with the human's GitHub token, so GitHub sees their actions as the human's. The ruleset below blocks direct pushes to `main`; only the agent instructions keep agents from merging.
 
 GitHub Actions runs on each push to `main` and on pull requests:
 
@@ -12,7 +20,21 @@ GitHub Actions runs on each push to `main` and on pull requests:
 | | Tests (macOS bash 3.2) | `bats test` on `macos-15-intel` with the system `/bin/bash` and jq |
 | [Commit policy](../.github/workflows/commit-messages.yml) | Conventional Commit messages | Each new commit's subject |
 
-Fix a failing run on `main` before pushing other work.
+Fix a failing run on `main` before merging other work.
+
+### Ruleset for `main`
+
+In the repository's **Settings > Rules > Rulesets**, add a branch ruleset that targets the default branch, with enforcement active and no bypass list:
+
+| Rule | Setting |
+|---|---|
+| Restrict deletions | On |
+| Block force pushes | On |
+| Require linear history | On |
+| Require a pull request before merging | On, with 0 required approvals, since GitHub forbids approving one's own pull request. Allowed merge methods: Rebase. |
+| Require status checks to pass | `Lint and tests (Linux containers)`, `Tests (macOS bash 3.2)` and `Conventional Commit messages` |
+
+[GitHub rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets)
 
 ## Tests and linting
 
@@ -62,6 +84,6 @@ Git runs the hooks before recording a commit. Configure it once per independent 
 
 ### GitHub enforcement
 
-The `Conventional Commit messages` job checks each commit pushed to `main` or added by a pull request. It reports after the push, so the local hook stays the first line of enforcement. Configure a ruleset for the default branch that blocks force pushes and deletion, without requiring pull requests. [GitHub rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository)
+The `Conventional Commit messages` job checks each commit a pull request adds, and each commit that reaches `main`. The [ruleset](#ruleset-for-main) requires it before a merge. It reports after the push, so the local hook stays the first line of enforcement.
 
-If GitHub offers commit metadata restrictions for the repository, apply the pattern from the hook as a **commit message must match** rule. It rejects a bad push before it lands, including commits GitHub creates when merging a pull request. With squash merges, set the default squash message to the pull request title and use a Conventional Commit title. [GitHub squash settings](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/configuring-commit-squashing-for-pull-requests)
+If GitHub offers commit metadata restrictions for the repository, also apply the pattern from the hook as a **commit message must match** rule. It rejects a bad push before it lands.

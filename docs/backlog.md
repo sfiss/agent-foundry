@@ -77,7 +77,11 @@ Decisions so far: tmux is not an established practice, and no session interface 
 
 ## Agent commit authors
 
-Bake per-agent `GIT_AUTHOR_NAME` and `GIT_AUTHOR_EMAIL` into the agent kits, so agents author their commits and the human stays the committer. Use `/etc/claude-code/managed-settings.json` for Claude Code and a wrapper or Codex's shell environment setting for Codex. One VM can run both agents, so a sandbox-wide variable cannot distinguish them.
+Bake per-agent `GIT_AUTHOR_NAME` and `GIT_AUTHOR_EMAIL` into the agent kits, so agents author their commits and the human stays the committer. Use `/etc/claude-code/managed-settings.json` for Claude Code and a wrapper or Codex's shell environment setting for Codex. One VM can run both agents, so a sandbox-wide variable cannot distinguish them. The author names the harness; the model stays in the `Co-Authored-By` trailer, since one harness can switch models. Rebase merges keep these authors on `main`.
+
+## Agent GitHub identity
+
+Give agents their own GitHub identity, such as a GitHub App or a machine account, instead of the human's token. Then a ruleset can restrict updates to `main` to the human, so agents cannot merge pull requests even by mistake, and pull requests and pushes show as the agent's. Changes how `af` stores and hands out GitHub tokens.
 
 ## Skills for repeated processes
 

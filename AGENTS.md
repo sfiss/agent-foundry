@@ -25,6 +25,12 @@ Write only tests that capture real behavior:
 
 Run `make check` before finishing. See [Tests and linting](docs/contributing.md#tests-and-linting).
 
+# Workflow
+
+Never push to `main` or merge a pull request: work on a branch and open a pull request for a human to merge, as the [workflow](docs/contributing.md#workflow) describes.
+
+@docs/contributing.md
+
 # Commits
 
 Use [Conventional Commits](docs/contributing.md#commit-messages). Enable the versioned hook in a trusted clone with `git config --local core.hooksPath .githooks`.
