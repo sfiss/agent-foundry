@@ -63,7 +63,7 @@ In **Settings > General > Pull Requests**, set the default message of **Allow me
 
 | Command | Checks | Requires |
 |---|---|---|
-| `make lint` | ShellCheck over the shell scripts in `bin/`, `.githooks/`, `kits/` and `test/`, Bats checks that cannot fail, and [relative links and anchors](../test/doc-links) in tracked Markdown. | ShellCheck or Docker, and Python 3 |
+| `make lint` | ShellCheck over the shell scripts in `bin/`, `.githooks/`, `kits/` and `test/`, Bats checks that cannot fail, and [relative links and anchors](../test/doc-links) in tracked Markdown. ShellCheck runs from a pinned image, so local runs and CI agree; without Docker it falls back to ShellCheck on PATH, whose version may report different findings. | Docker or ShellCheck, and Python 3 |
 | `make test` | The [`af` tests](../test/af.bats) and [link check tests](../test/doc-links.bats) under bash 3.2, the version macOS ships, then on Debian with a real Secret Service, including [its own tests](../test/secret-service.bats). | Docker |
 | `make typecheck` | The [Paseo plugin](../paseo-plugin/) against its pinned SDK. Paseo compiles the plugin itself, so this check is the only one before install. | Docker |
 | `make check` | All three. | Docker |

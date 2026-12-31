@@ -1,5 +1,5 @@
 #!/bin/sh
-# Lint the repository's shell scripts with ShellCheck, from PATH or Docker.
+# Lint the repository's shell scripts with the pinned ShellCheck image, or ShellCheck from PATH.
 set -eu
 cd "$(git rev-parse --show-toplevel)"
 image=koalaman/shellcheck@sha256:c9a9cafadb136460fb5a362f6d111427486be1762adb3493d80a56a53c1cc00f
@@ -20,11 +20,13 @@ if grep -nE '^ *(\[\[|\(\(|! )' test/*.bats /dev/null | grep -vE '\|\| false$|&&
     exit 1
 fi
 
+# Prefer the pinned image, so local runs and CI report the same findings.
 # shellcheck disable=SC2086 # Split the file list; paths contain no spaces.
-if command -v shellcheck >/dev/null; then
-    shellcheck $files
-elif command -v docker >/dev/null; then
+if command -v docker >/dev/null && docker info >/dev/null 2>&1; then
     docker run --rm -v "$PWD:/mnt:ro" -w /mnt "$image" $files
+elif command -v shellcheck >/dev/null; then
+    echo "Docker is unavailable; using $(shellcheck --version | sed -n 's/^version: //p') from PATH, which may differ from CI." >&2
+    shellcheck $files
 else
     echo 'Install ShellCheck (brew install shellcheck) or Docker to lint shell scripts.' >&2
     exit 1
