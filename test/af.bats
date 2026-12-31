@@ -1,30 +1,51 @@
 #!/usr/bin/env bats
-# Tests af against stand-ins for sbx, ssh, uname and the secret stores.
+# Tests af against stand-ins for sbx, ssh, paseo, uname and the secret stores.
 # End each `[[ ]]` check with `|| false`: bash 3.2 ignores its failure otherwise.
 
 setup() {
     repo=$(cd "$BATS_TEST_DIRNAME/.." && pwd -P)
     AF="$repo/bin/af"
     export AFT_STATE="$BATS_TEST_TMPDIR/state"
-    mkdir -p "$AFT_STATE" "$BATS_TEST_TMPDIR/launch/proj"
+    export HOME="$BATS_TEST_TMPDIR/home"
+    mkdir -p "$AFT_STATE" "$HOME" "$BATS_TEST_TMPDIR/work/proj"
     # af resolves symlinks, as in macOS's /var -> /private/var.
-    launch=$(cd "$BATS_TEST_TMPDIR/launch" && pwd -P)
+    work=$(cd "$BATS_TEST_TMPDIR/work" && pwd -P)
     export PATH="$repo/test/stubs:$PATH"
-    git -C "$launch/proj" init -q
-    git -C "$launch/proj" -c user.email=test@example.com -c user.name=test \
-        commit -q --allow-empty -m init
-    mounts="$launch/af-mounts"
+    # A clone of a URL that serve did not map fails instead of asking for a login.
+    export GIT_TERMINAL_PROMPT=0
+    # Never reach a real Paseo daemon, such as the one in an AgentFoundry sandbox.
+    without_paseo
+    git -C "$work/proj" init -q
+    commit "$work/proj" init
+    "$AF" setup --mounts "$BATS_TEST_TMPDIR/afmounts" >/dev/null
+    mounts=$(cd "$BATS_TEST_TMPDIR/afmounts" && pwd -P)
     workspace=/home/agent/workspace
+    agent_data=/home/agent/.agent-data
 }
 
 af() {
-    cd "$launch" || return
+    cd "$work" || return
     run "$AF" "$@"
+}
+
+# commit <repository> <message>
+commit() {
+    git -C "$1" -c user.email=test@example.com -c user.name=test commit -q --allow-empty -m "$2"
 }
 
 sandbox_field() {
     python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' \
         "$AFT_STATE/$1.sandbox.json" "$2"
+}
+
+# Print a sandbox's mounts as sorted "<host path> -> <sandbox path>" lines.
+sandbox_mounts() {
+    jq -r '.host_mounts[] | "\(.host_path) -> \(.container_target)"' "$AFT_STATE/$1.sandbox.json" | LC_ALL=C sort
+}
+
+# Print a field of a sandbox's record: record_field <sandbox> <jq filter>
+record_field() {
+    jq -c "$2" "$mounts/sandboxes/$1/sandbox.json"
 }
 
 exports() {
@@ -66,13 +87,13 @@ paseo_hosts() {
 }
 
 origin() {
-    git -C "$launch/proj" remote add origin "$1"
+    git -C "$work/proj" remote add origin "$1"
 }
 
-# Store a token as `af github-token` would, with the token on stdin.
+# Store a token as `af github-token` would, with the token on stdin: store_token <target> <token>
 store_token() {
-    cd "$launch" || return
-    run "$AF" github-token ./proj <<< "$1"
+    cd "$work" || return
+    run "$AF" github-token "$1" <<< "$2"
 }
 
 # Run the lookup command that af gave sbx for a sandbox.
@@ -83,276 +104,479 @@ sandbox_token() {
     sh -c "$command"
 }
 
-# Write a sandbox that predates the data mount and the recorded selection.
-legacy_sandbox() {
-    local root=$1
-    mkdir -p "$mounts/proj_persistent"
-    printf '%s\n' "$launch/proj" > "$mounts/.proj.source"
-    cat > "$AFT_STATE/proj-collab.sandbox.json" <<EOF
-{"host_mounts": [
-  {"host_path": "$launch/proj", "container_target": "$root/proj_workdir", "read_only": false},
-  {"host_path": "$mounts/proj_persistent", "container_target": "$root/proj_persistentdir", "read_only": false}
-]}
-EOF
+# Let `git clone <url>` in the sandbox stand-in reach a local repository: serve <url> <repository>
+serve() {
+    git -C "$HOME" config --global url."$2".insteadOf "$1"
 }
 
 @test "runs under the bash the container provides" {
     [[ -z ${AF_EXPECT_BASH:-} ]] && skip "AF_EXPECT_BASH is unset"
     run /bin/bash -c 'echo "${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}"'
+    [ "$status" -eq 0 ]
     [ "$output" = "$AF_EXPECT_BASH" ]
 }
 
 @test "--help prints usage for every command" {
-    for command in "" login github-token; do
+    for command in "" setup create ls rm login github-token; do
         # shellcheck disable=SC2086 # An empty command adds no argument.
         af $command --help
-        [[ $status -eq 0 && $output == *"af github-token <projectdir>"* ]] || false
+        [[ $status -eq 0 && $output == *"af create local <dir>"* ]] || false
     done
-}
-
-@test "a missing project directory prints usage" {
     af
-    [ "$status" -eq 2 ]
-    [[ $output == *"Usage:"* ]] || false
-    [ ! -e "$mounts" ]
+    [[ $status -eq 2 && $output == *"Pass a command."* ]] || false
 }
 
-@test "remote mode is not implemented" {
-    af --mode remote ./proj
-    [ "$status" -eq 1 ]
-    [[ $output == *"Remote mode is not implemented yet."* ]] || false
-    [ ! -e "$mounts" ]
+@test "every command but setup needs af setup first, and creates nothing without it" {
+    rm "$HOME/.agent-foundry/config.json"
+    for command in "create local ./proj" "create --recreate proj" "ls --json" "rm proj" "login proj claude" "github-token proj"; do
+        # shellcheck disable=SC2086 # Split the command into its arguments.
+        af $command
+        [[ $status -eq 1 && $output == *"af is not set up. Run: af setup"* ]] || false
+    done
+    [ -z "$(ls -A "$mounts")" ]
+    [ -z "$(ls -A "$AFT_STATE")" ]
 }
 
-@test "unknown modes, tools and login agents are rejected" {
-    af --mode bogus ./proj
-    [[ $status -eq 1 && $output == *"Unknown mode: bogus"* ]] || false
-    af --with claude,vim ./proj
-    [[ $status -eq 1 && $output == *"Unknown tool: vim"* ]] || false
-    af --with claude,,codex ./proj
-    [[ $status -eq 1 && $output == *"empty tool name"* ]] || false
-    af login vscode ./proj
-    [[ $status -eq 1 && $output == *"Unknown agent for login: vscode"* ]] || false
-    af --kit foundry-claude ./proj
-    [[ $status -eq 1 && $output == *"Unknown option: --kit"* ]] || false
-}
-
-@test "collaboration creates the sandbox with the selected kits and data mount" {
-    af --mode collaboration --with codex,vscode,claude ./proj
+@test "setup proposes a folder in ~/.agent-foundry and keeps the chosen one on later runs" {
+    rm "$HOME/.agent-foundry/config.json"
+    af setup < /dev/null
     [ "$status" -eq 0 ]
-    [[ $output == *"Data:       $workspace/proj_data"* ]] || false
-    [[ $output == *"With:       claude,codex,vscode"* ]] || false
-    [ "$(sandbox_field proj-collab kits)" = "['foundry-mounts', 'foundry-claude', 'foundry-codex', 'foundry-vscode']" ]
-    run sandbox_field proj-collab host_mounts
-    [[ $output == *"'host_path': '$launch/proj', 'container_target': '$workspace/proj_workdir'"* ]] || false
-    [[ $output == *"'host_path': '$mounts/proj_persistent', 'container_target': '$workspace/proj_persistentdir'"* ]] || false
-    [[ $output == *"'host_path': '$mounts/proj-collab_data', 'container_target': '$workspace/proj_data'"* ]] || false
-    [ -d "$mounts/proj-collab_data/.claude" ]
-    [ -d "$mounts/proj-collab_data/.codex" ]
-    grep -qx 'mode=collaboration' "$mounts/.proj-collab.config"
-    grep -qx 'with=claude,codex,vscode' "$mounts/.proj-collab.config"
+    [ "$(jq -r .mounts "$HOME/.agent-foundry/config.json")" = "$(cd "$HOME" && pwd -P)/.agent-foundry/afmounts" ]
+    [ -d "$HOME/.agent-foundry/afmounts" ]
+    af setup --mounts ./elsewhere
+    [ "$status" -eq 0 ]
+    [ "$(jq -r .mounts "$HOME/.agent-foundry/config.json")" = "$work/elsewhere" ]
+    af setup < /dev/null
+    [ "$(jq -r .mounts "$HOME/.agent-foundry/config.json")" = "$work/elsewhere" ]
+    af setup --mounts "$work/a:b"
+    [[ $status -eq 1 && $output == *"omit colons"* ]] || false
+}
+
+@test "setup does not leave sandboxes behind in the old folder" {
+    af create local ./proj
+    af setup --mounts ./moved
+    [[ $status -eq 1 && $output == *"$mounts holds sandboxes"* ]] || false
+    [ "$(jq -r .mounts "$HOME/.agent-foundry/config.json")" = "$mounts" ]
+    mv "$mounts"/* "$work/moved/"
+    af setup --mounts ./moved
+    [ "$status" -eq 0 ]
+    af create local ./proj
+    [[ $status -eq 1 && $output == *"Replace it with --recreate"* ]] || false
+    af create --recreate proj
+    [ "$status" -eq 0 ]
+    af ls --json
+    [ "$(jq -r '.[0].folders.data' <<< "$output")" = "$work/moved/sandboxes/proj/data" ]
+}
+
+@test "create requires one mode and its source" {
+    af create ./proj
+    [[ $status -eq 2 && $output == *"Unknown mode: ./proj. Use local <dir>, clone <url> or empty <name>."* ]] || false
+    af create
+    [[ $status -eq 2 && $output == *"create requires a mode"* ]] || false
+    af create local
+    [[ $status -eq 2 && $output == *"create local requires a directory"* ]] || false
+    af create local ./proj ./other
+    [[ $status -eq 2 && $output == *"Unexpected argument: ./other"* ]] || false
+    af ./proj
+    [[ $status -eq 2 && $output == *"Unknown command: ./proj"* ]] || false
+    af create local ./proj --branch main
+    [[ $status -eq 1 && $output == *"--branch works only with clone"* ]] || false
+    [ -z "$(ls -A "$AFT_STATE")" ]
+}
+
+@test "unknown tools, options and login agents are rejected" {
+    af create local ./proj --with claude,vim
+    [[ $status -eq 1 && $output == *"Unknown tool: vim"* ]] || false
+    af create local ./proj --with claude,,codex
+    [[ $status -eq 1 && $output == *"empty tool name"* ]] || false
+    af create local ./proj --kit foundry-claude
+    [[ $status -eq 1 && $output == *"Unknown option: --kit"* ]] || false
+    af login proj vscode
+    [[ $status -eq 1 && $output == *"Unknown agent for login: vscode"* ]] || false
+}
+
+@test "local mode mounts the directory, the project's shared folder and the sandbox's folders" {
+    af create local ./proj --with codex,vscode,claude
+    [ "$status" -eq 0 ]
+    [[ $output == *"Sandbox:   proj (local, $work/proj)"* ]] || false
+    [[ $output == *"Workdir:   $workspace/proj"* ]] || false
+    [[ $output == *"With:      claude,codex,vscode"* ]] || false
+    [ "$(sandbox_field proj kits)" = "['foundry-mounts', 'foundry-claude', 'foundry-codex', 'foundry-vscode']" ]
+    [ "$(sandbox_field proj kit_args)" = "['foundry-mounts.project=proj']" ]
+    [ "$(sandbox_mounts proj)" = "$mounts/projects/proj/shared -> $workspace/shared
+$mounts/sandboxes/proj/data -> $agent_data
+$mounts/sandboxes/proj/worktrees -> $workspace/worktrees
+$work/proj -> $workspace/proj" ]
+    [ -d "$mounts/sandboxes/proj/data/claude" ]
+    [ -d "$mounts/sandboxes/proj/data/codex" ]
+    [ "$(record_field proj '[.name, .project, .mode, .source, .tools]')" = "[\"proj\",\"proj\",\"local\",\"$work/proj\",[\"claude\",\"codex\",\"vscode\"]]" ]
     run exports
     [ "$output" = "# >>> agent-foundry >>>
-export CLAUDE_CONFIG_DIR=$workspace/proj_data/.claude
-export CODEX_HOME=$workspace/proj_data/.codex
+export CLAUDE_CONFIG_DIR=$agent_data/claude
+export CODEX_HOME=$agent_data/codex
 # <<< agent-foundry <<<" ]
 }
 
-@test "paseo starts its daemon for this project and points SSH sessions at it" {
-    without_paseo
-    af --mode collaboration --with paseo,claude ./proj
+@test "the project is named after the folder and the sandbox after the project, unless given" {
+    mkdir "$work/My Proj_2"
+    af create local "./My Proj_2"
     [ "$status" -eq 0 ]
-    [[ $output == *"With:       claude,paseo"* ]] || false
-    [[ $output == *"Paseo:      Register with: paseo host add ssh://proj-collab.sbx --label proj-collab"* ]] || false
-    [ "$(sandbox_field proj-collab kits)" = "['foundry-mounts', 'foundry-claude', 'foundry-paseo']" ]
-    run sandbox_field proj-collab kit_args
-    [[ $output == *"'foundry-paseo.project=proj'"* ]] || false
-    [[ $output == *"'foundry-paseo.sandbox=proj-collab'"* ]] || false
+    [ "$(record_field my-proj-2 .project)" = '"my-proj-2"' ]
+    af create local ./proj --project app --name app-review
+    [ "$status" -eq 0 ]
+    [[ $output == *"Workdir:   $workspace/app"* ]] || false
+    [ "$(record_field app-review .project)" = '"app"' ]
+    [ -d "$mounts/projects/app/shared" ]
+}
+
+@test "invalid and reserved names are refused before anything is created" {
+    af create local ./proj --name Bad_Name
+    [[ $status -eq 1 && $output == *"Invalid sandbox name: 'Bad_Name'"* ]] || false
+    af create empty My-Notes
+    [[ $status -eq 1 && $output == *"Invalid project name: 'My-Notes'"* ]] || false
+    mkdir "$work/shared"
+    af create local ./shared
+    [[ $status -eq 1 && $output == *"'shared' is reserved"* ]] || false
+    af create local ./proj --project worktrees
+    [[ $status -eq 1 && $output == *"'worktrees' is reserved"* ]] || false
+    af create local ./missing
+    [[ $status -eq 1 && $output == *"Cannot open directory: ./missing"* ]] || false
+    [ -z "$(ls -A "$mounts")" ]
+    [ -z "$(ls -A "$AFT_STATE")" ]
+}
+
+@test "sandboxes of the same project share its folder, and create names the others" {
+    af create local ./proj
+    af create empty notes --project proj --name proj-notes
+    [ "$status" -eq 0 ]
+    [[ $output == *"Project:   proj, shared with: proj"* ]] || false
+    [[ $(sandbox_mounts proj-notes) == *"$mounts/projects/proj/shared -> $workspace/shared"* ]] || false
+    [[ $(sandbox_mounts proj) == *"$mounts/projects/proj/shared -> $workspace/shared"* ]] || false
+}
+
+@test "clone mode clones inside the sandbox on create, from the default branch or --branch" {
+    git -C "$work/proj" switch -qc feature
+    commit "$work/proj" feature
+    git -C "$work/proj" switch -q -
+    serve https://github.com/acme/widget.git "$work/proj"
+    af create clone https://github.com/acme/widget.git --with claude
+    [ "$status" -eq 0 ]
+    [[ $output == *"Sandbox:   widget (clone, https://github.com/acme/widget.git)"* ]] || false
+    clone="$mounts/sandboxes/widget/workdir"
+    [ "$(git -C "$clone" log -1 --format=%s)" = init ]
+    [[ $(sandbox_mounts widget) == *"$clone -> $workspace/widget"* ]] || false
+    af create clone https://github.com/acme/widget.git --name widget-feature --branch feature
+    [ "$status" -eq 0 ]
+    [ "$(git -C "$mounts/sandboxes/widget-feature/workdir" branch --show-current)" = feature ]
+    [ "$(record_field widget-feature .branch)" = '"feature"' ]
+}
+
+@test "a failed clone keeps the sandbox, and create clones again only into an empty workdir" {
+    serve https://github.com/acme/later.git "$work/later"
+    af create clone https://github.com/acme/later.git
+    [ "$status" -eq 1 ]
+    [[ $output == *"Cannot clone https://github.com/acme/later.git in later. The sandbox stays; retry with: af create clone https://github.com/acme/later.git"* ]] || false
+    [ -f "$AFT_STATE/later.sandbox.json" ]
+    git clone -q "$work/proj" "$work/later"
+    af create clone https://github.com/acme/later.git
+    [ "$status" -eq 0 ]
+    [ "$(git -C "$mounts/sandboxes/later/workdir" log -1 --format=%s)" = init ]
+    git -C "$mounts/sandboxes/later/workdir" switch -qc agent
+    echo agent > "$mounts/sandboxes/later/workdir/work"
+    for option in '' --recreate; do
+        # shellcheck disable=SC2086 # Without quotes, no option means a plain reuse.
+        af create clone https://github.com/acme/later.git $option
+        [ "$status" -eq 0 ]
+        [ "$(git -C "$mounts/sandboxes/later/workdir" branch --show-current)" = agent ]
+        [ "$(cat "$mounts/sandboxes/later/workdir/work")" = agent ]
+    done
+}
+
+@test "empty mode starts with an empty workdir and no repository" {
+    platform Darwin
+    af create empty notes --with claude
+    [ "$status" -eq 0 ]
+    [[ $output == *"Sandbox:   notes (empty)"* ]] || false
+    [[ $output == *"GitHub:    none, no GitHub repository"* ]] || false
+    [ -d "$mounts/sandboxes/notes/workdir" ]
+    [ -z "$(ls -A "$mounts/sandboxes/notes/workdir")" ]
+    [ "$(record_field notes '[.mode, .source]')" = '["empty",null]' ]
+    [ ! -e "$AFT_STATE/secrets" ]
+}
+
+@test "a name in use for another source, or by a sandbox af did not create, is refused" {
+    af create local ./proj
+    git clone -q "$work/proj" "$work/other/proj"
+    af create local ./other/proj
+    [[ $status -eq 1 && $output == *"Sandbox proj already exists for local, $work/proj, project proj. Choose another name with --name."* ]] || false
+    af create clone https://github.com/acme/proj.git
+    [[ $status -eq 1 && $output == *"Sandbox proj already exists"* ]] || false
+    printf '{"host_mounts": []}' > "$AFT_STATE/foreign.sandbox.json"
+    af create empty foreign
+    [[ $status -eq 1 && $output == *"A sandbox named foreign exists, but af has no record of it."* ]] || false
+    [ ! -e "$mounts/sandboxes/foreign" ]
+}
+
+@test "reuse keeps the recorded selection, and a different one requires --recreate" {
+    af create local ./proj --with claude
+    af create local ./proj
+    [ "$status" -eq 0 ]
+    [[ $output == *"Reusing sandbox proj."* ]] || false
+    [[ $output == *"With:      claude"* ]] || false
+    af create local ./proj --with claude
+    [ "$status" -eq 0 ]
+    af create local ./proj --with claude,codex
+    [[ $status -eq 1 && $output == *"was created with --with 'claude'. Add --recreate"* ]] || false
+    [ "$(grep -c '^sbx create' "$AFT_STATE/calls")" -eq 1 ]
+    [ "$(grep -c '^sbx rm' "$AFT_STATE/calls")" -eq 0 ]
+}
+
+@test "recreate replaces kits, record and exports, and keeps host folders and other env lines" {
+    af create local ./proj --with claude,codex
+    echo login > "$mounts/sandboxes/proj/data/claude/login"
+    printf 'export USER_LINE=keep\n' >> "$AFT_STATE/sandbox-persistent.sh"
+    af create local ./proj --recreate --with codex,vscode
+    [ "$status" -eq 0 ]
+    [ "$(sandbox_field proj kits)" = "['foundry-mounts', 'foundry-codex', 'foundry-vscode']" ]
+    [ "$(record_field proj .tools)" = '["codex","vscode"]' ]
+    run exports
+    [ "$output" = "export USER_LINE=keep
+# >>> agent-foundry >>>
+export CODEX_HOME=$agent_data/codex
+# <<< agent-foundry <<<" ]
+    [ "$(cat "$mounts/sandboxes/proj/data/claude/login")" = login ]
+    af create --recreate proj
+    [ "$status" -eq 0 ]
+    [ "$(sandbox_field proj kits)" = "['foundry-mounts', 'foundry-codex', 'foundry-vscode']" ]
+    [ "$(grep -c '^sbx rm --force proj$' "$AFT_STATE/calls")" -eq 2 ]
+}
+
+@test "create --recreate <sandbox> needs a recorded sandbox and accepts only --with" {
+    af create --recreate proj
+    [[ $status -eq 1 && $output == *"There is no sandbox named proj."* ]] || false
+    af create local ./proj
+    af create --recreate proj --name other
+    [[ $status -eq 1 && $output == *"accepts only --with"* ]] || false
+    af create --recreate proj --with claude
+    [ "$status" -eq 0 ]
+    [ "$(record_field proj .tools)" = '["claude"]' ]
+}
+
+@test "a failed recreate keeps the new selection for the retry" {
+    af create local ./proj --with claude
+    AFT_FAIL_CREATE=1 af create local ./proj --recreate --with codex
+    [ "$status" -eq 1 ]
+    [[ $output == *"Retry with: af create local ./proj --with codex"* ]] || false
+    af create local ./proj
+    [ "$status" -eq 0 ]
+    [ "$(sandbox_field proj kits)" = "['foundry-mounts', 'foundry-codex']" ]
+}
+
+@test "missing kits are reported before the sandbox is deleted" {
+    af create local ./proj --with claude
+    mkdir -p "$BATS_TEST_TMPDIR/copy"
+    cp -R "$repo/bin" "$repo/lib" "$BATS_TEST_TMPDIR/copy/"
+    cd "$work"
+    run "$BATS_TEST_TMPDIR/copy/bin/af" create local ./proj --recreate
+    [[ $status -eq 1 && $output == *"Missing kit: "* ]] || false
+    [ "$(grep -c '^sbx rm' "$AFT_STATE/calls")" -eq 0 ]
+    [ -f "$AFT_STATE/proj.sandbox.json" ]
+}
+
+@test "af finds its modules and kits through absolute and relative symlinks" {
+    mkdir -p "$BATS_TEST_TMPDIR/links/nested"
+    ln -s "$AF" "$BATS_TEST_TMPDIR/links/af"
+    ln -s ../af "$BATS_TEST_TMPDIR/links/nested/af"
+    cd "$work"
+    run "$BATS_TEST_TMPDIR/links/nested/af" create local ./proj --with claude
+    [ "$status" -eq 0 ]
+    grep -q -- "--kit $repo/kits/foundry-claude " "$AFT_STATE/calls"
+}
+
+@test "a sandbox whose mounts differ from its record is reused or removed only after --recreate" {
+    af create local ./proj
+    sed -i.bak "s#$work/proj#$work/elsewhere#" "$AFT_STATE/proj.sandbox.json"
+    af create local ./proj
+    [[ $status -eq 1 && $output == *"Sandbox proj has other mounts than af recorded for it."* ]] || false
+    af rm proj
+    [[ $status -eq 1 && $output == *"other mounts"* ]] || false
+    [ -e "$AFT_STATE/proj.sandbox.json" ]
+    af create local ./proj --recreate
+    [ "$status" -eq 0 ]
+    [[ $(sandbox_mounts proj) == *"$work/proj -> $workspace/proj"* ]] || false
+    printf '{"mounts": []}\n' > "$AFT_STATE/proj.sandbox.json"
+    af create local ./proj
+    [[ $status -eq 1 && $output == *"Cannot read the mounts of proj"* ]] || false
+}
+
+@test "paseo starts its daemon with fixed paths and points SSH sessions at it" {
+    af create local ./proj --with paseo,claude
+    [ "$status" -eq 0 ]
+    [[ $output == *"With:      claude,paseo"* ]] || false
+    [[ $output == *"Paseo:     Register with: paseo host add ssh://proj.sbx --label proj"* ]] || false
+    [ "$(sandbox_field proj kits)" = "['foundry-mounts', 'foundry-claude', 'foundry-paseo']" ]
+    [ "$(sandbox_field proj kit_args)" = "['foundry-mounts.project=proj']" ]
+    [ -d "$mounts/sandboxes/proj/data/paseo" ]
     run exports
     [ "$output" = "# >>> agent-foundry >>>
-export CLAUDE_CONFIG_DIR=$workspace/proj_data/.claude
-export PASEO_HOME=$workspace/proj_data/.paseo
+export CLAUDE_CONFIG_DIR=$agent_data/claude
+export PASEO_HOME=$agent_data/paseo
 # <<< agent-foundry <<<" ]
 }
 
 @test "paseo registers the sandbox on the host's Paseo daemon once" {
     with_paseo
-    af --mode collaboration --with paseo ./proj
+    af create local ./proj --with paseo
     [ "$status" -eq 0 ]
-    [[ $output == *"Paseo:      Registered proj-collab on the local Paseo daemon."* ]] || false
-    grep -qx 'paseo host add ssh://proj-collab.sbx --label proj-collab' "$AFT_STATE/calls"
-    af --mode collaboration ./proj
+    [[ $output == *"Paseo:     Registered proj on the local Paseo daemon."* ]] || false
+    grep -qx 'paseo host add ssh://proj.sbx --label proj' "$AFT_STATE/calls"
+    af create local ./proj
     [ "$status" -eq 0 ]
-    [[ $output == *"Paseo:      Registered proj-collab on the local Paseo daemon."* ]] || false
-    [ "$(paseo_hosts)" = "proj-collab" ]
+    [[ $output == *"Paseo:     Registered proj on the local Paseo daemon."* ]] || false
+    [ "$(paseo_hosts)" = "proj" ]
 }
 
 @test "a sandbox without paseo is not registered, and a stopped daemon does not fail af" {
     with_paseo
-    af --mode collaboration --with claude ./proj
+    af create local ./proj --with claude
     [ "$status" -eq 0 ]
-    [ "$(grep -c '^paseo' "$AFT_STATE/calls")" -eq 0 ]
-    AFT_PASEO_DOWN=1 af --mode collaboration --recreate --with paseo ./proj
+    [ "$(grep -c '^paseo host add' "$AFT_STATE/calls")" -eq 0 ]
+    AFT_PASEO_DOWN=1 af create local ./proj --recreate --with paseo
     [ "$status" -eq 0 ]
-    [[ $output == *"Paseo:      Cannot reach the local Paseo daemon. Register with: paseo host add ssh://proj-collab.sbx --label proj-collab"* ]] || false
+    [[ $output == *"Paseo:     Cannot reach the local Paseo daemon. Register with: paseo host add ssh://proj.sbx --label proj"* ]] || false
 }
 
-# Print every folder under af-mounts/ and the project, and every file with its checksum.
+# Print every folder under afmounts and the project, and every file with its checksum.
 host_files() {
-    find "$mounts" "$launch/proj" -type d -print -o -type f -exec cksum {} + | LC_ALL=C sort
+    find "$mounts" "$work/proj" -type d -print -o -type f -exec cksum {} + | LC_ALL=C sort
 }
 
 @test "rm removes the sandbox and its Paseo host, and nothing else" {
     with_paseo
-    git clone -q "$launch/proj" "$launch/other"
-    af --mode collaboration --with paseo ./other
-    af --mode delegation --with paseo ./proj
-    af --mode collaboration --with claude,paseo ./proj
-    echo login > "$mounts/proj-collab_data/.claude/login"
+    af create empty other --with paseo
+    af create local ./proj --name proj-review --with paseo
+    af create local ./proj --with claude,paseo
+    echo login > "$mounts/sandboxes/proj/data/claude/login"
     before=$(host_files)
-    af rm --mode collaboration ./proj
+    af rm proj
     [ "$status" -eq 0 ]
-    [ ! -e "$AFT_STATE/proj-collab.sandbox.json" ]
-    [ -e "$AFT_STATE/other-collab.sandbox.json" ]
-    [ -e "$AFT_STATE/proj-delegate.sandbox.json" ]
-    [ "$(paseo_hosts)" = "other-collab proj-delegate" ]
+    [ ! -e "$AFT_STATE/proj.sandbox.json" ]
+    [ -e "$AFT_STATE/other.sandbox.json" ]
+    [ -e "$AFT_STATE/proj-review.sandbox.json" ]
+    [ "$(paseo_hosts)" = "other proj-review" ]
     [ "$(host_files)" = "$before" ]
-    [[ $output == *"$mounts/proj-collab_data"* ]] || false
+    [[ $output == *"Kept on this machine:"*"$mounts/sandboxes/proj"* ]] || false
     # SBX's own message stays hidden.
     [ "$(grep -c 'Removed sandbox' <<< "$output")" -eq 1 ]
-    # The kept record restores the tools.
-    af --mode collaboration ./proj
-    [[ $status -eq 0 && $output == *"With:       claude,paseo"* ]] || false
+    # The kept record restores the sandbox.
+    af create local ./proj
+    [[ $status -eq 0 && $output == *"With:      claude,paseo"* ]] || false
+}
+
+@test "rm leaves a sandbox af did not create alone" {
+    printf '{"host_mounts": []}' > "$AFT_STATE/foreign.sandbox.json"
+    af rm foreign
+    [[ $status -eq 1 && $output == *"af has no record of sandbox foreign"* ]] || false
+    [ -e "$AFT_STATE/foreign.sandbox.json" ]
+    af rm absent
+    [[ $status -eq 1 && $output == *"Sandbox absent does not exist."* ]] || false
 }
 
 @test "rm clears every leftover Paseo host of a sandbox that is gone" {
     with_paseo
-    af --mode collaboration --with paseo ./proj
-    paseo host add ssh://proj-collab.sbx --label renamed
-    paseo host add ssh://proj-collab.sbx.example --label unrelated
-    rm "$AFT_STATE/proj-collab.sandbox.json"
-    af rm --mode collaboration ./proj
+    af create local ./proj --with paseo
+    paseo host add ssh://proj.sbx --label renamed
+    paseo host add ssh://proj.sbx.example --label unrelated
+    rm "$AFT_STATE/proj.sandbox.json"
+    af rm proj
     [ "$status" -eq 0 ]
     [ "$(paseo_hosts)" = "unrelated" ]
-    af rm --mode collaboration ./proj
-    [[ $status -eq 1 && $output == *"proj-collab does not exist"* ]] || false
+    af rm proj
+    [[ $status -eq 1 && $output == *"proj does not exist"* ]] || false
 }
 
 @test "rm works without Paseo and finishes once its daemon runs" {
     with_paseo
-    af --mode collaboration --with paseo ./proj
-    AFT_PASEO_DOWN=1 af rm --mode collaboration ./proj
+    af create local ./proj --with paseo
+    AFT_PASEO_DOWN=1 af rm proj
     [ "$status" -eq 0 ]
-    [ ! -e "$AFT_STATE/proj-collab.sandbox.json" ]
-    [[ $output == *"af rm --mode collaboration ./proj"* ]] || false
-    af rm --mode collaboration ./proj
+    [ ! -e "$AFT_STATE/proj.sandbox.json" ]
+    [[ $output == *"start Paseo and run: af rm proj"* ]] || false
+    af rm proj
     [ "$status" -eq 0 ]
     [ "$(paseo_hosts)" = "" ]
     without_paseo
-    af --mode collaboration --with claude ./proj
-    af rm --mode collaboration ./proj
+    af create local ./proj --with claude --recreate
+    af rm proj
     [[ $status -eq 0 && $output != *Paseo* ]] || false
-}
-
-@test "rm refuses a sandbox that another launch directory created" {
-    with_paseo
-    mkdir "$launch/elsewhere"
-    git clone -q "$launch/proj" "$launch/elsewhere/proj"
-    af --mode collaboration --with paseo ./proj
-    cd "$launch/elsewhere"
-    run "$AF" rm --mode collaboration ./proj
-    [[ $status -eq 1 && $output == *"has different mounts"* ]] || false
-    [ -e "$AFT_STATE/proj-collab.sandbox.json" ]
-    [ "$(paseo_hosts)" = "proj-collab" ]
-    [ ! -e "$launch/elsewhere/af-mounts" ]
-}
-
-@test "rm works after the project directory is deleted, but only for the recorded path" {
-    af --mode collaboration --with claude ./proj
-    rm -r "$launch/proj"
-    af rm --mode collaboration ./elsewhere/proj
-    [ "$status" -eq 1 ]
-    [ -e "$AFT_STATE/proj-collab.sandbox.json" ]
-    af rm --mode collaboration ./proj/
-    [ "$status" -eq 0 ]
-    [ ! -e "$AFT_STATE/proj-collab.sandbox.json" ]
-}
-
-@test "rm does not guess the mode" {
-    af --mode collaboration --with claude ./proj
-    af rm ./proj
-    [ "$status" -eq 1 ]
-    [[ $output == *"af rm --mode collaboration ./proj"* ]] || false
-    [ -e "$AFT_STATE/proj-collab.sandbox.json" ]
 }
 
 @test "rm reports a failure and keeps what it did not remove" {
     with_paseo
-    af --mode collaboration --with paseo ./proj
-    AFT_FAIL_RM=1 af rm --mode collaboration ./proj
+    af create local ./proj --with paseo
+    AFT_FAIL_RM=1 af rm proj
     [[ $status -eq 1 && $output == *"sbx stub: rm failed"* ]] || false
-    [ "$(paseo_hosts)" = "proj-collab" ]
-    AFT_FAIL_HOST_RM=1 af rm --mode collaboration ./proj
-    [ "$status" -eq 1 ]
-    [[ $output == *"af rm --mode collaboration ./proj"* ]] || false
-    af rm --mode collaboration ./proj
+    [ "$(paseo_hosts)" = "proj" ]
+    AFT_FAIL_HOST_RM=1 af rm proj
+    [[ $status -eq 1 && $output == *"Retry with: af rm proj"* ]] || false
+    af rm proj
     [ "$status" -eq 0 ]
     [ "$(paseo_hosts)" = "" ]
 }
 
-@test "rm accepts only a mode and a project directory" {
-    af --mode collaboration --with claude ./proj
-    af rm --mode collaboration --recreate ./proj
-    [[ $status -eq 1 && $output == *"rm does not accept --recreate"* ]] || false
-    af rm --mode collaboration --with claude ./proj
-    [[ $status -eq 1 && $output == *"rm does not accept --with"* ]] || false
-    [ -e "$AFT_STATE/proj-collab.sandbox.json" ]
+@test "rm and login accept only a sandbox name" {
+    af create local ./proj --with claude
+    af rm proj --recreate
+    [[ $status -eq 1 && $output == *"rm accepts only a sandbox name"* ]] || false
+    af rm
+    [[ $status -eq 1 && $output == *"rm requires a sandbox name"* ]] || false
+    af login proj
+    [[ $status -eq 1 && $output == *"login requires a sandbox name and an agent"* ]] || false
+    [ -e "$AFT_STATE/proj.sandbox.json" ]
 }
 
-# Print a field of each sandbox that af lists for the launch directory: listed <jq filter>
+# Print a field of each sandbox that af lists: listed <jq filter>
 listed() {
-    (cd "$launch" && "$AF" ls --json) | jq -r "[.[] | $1 | tostring] | join(\" \")"
+    (cd "$work" && "$AF" ls --json) | jq -r "[.[] | $1 | tostring] | join(\" \")"
 }
 
-@test "ls describes this launch directory's sandboxes in af's own format" {
+@test "ls describes the recorded sandboxes in af's own format" {
     with_paseo
-    af --mode collaboration --with claude,paseo ./proj
-    af --mode delegation ./proj
-    mkdir "$launch/elsewhere"
-    git clone -q "$launch/proj" "$launch/elsewhere/other"
-    cd "$launch/elsewhere"
-    run "$AF" --mode collaboration --with paseo ./other
+    af create local ./proj --with claude,paseo
+    serve https://github.com/acme/widget.git "$work/proj"
+    af create clone https://github.com/acme/widget.git --project proj --name widget
     af ls --json
     [ "$status" -eq 0 ]
     # The whole object is a contract with the plugin.
     expected=$(jq -S . <<EOF
 {
-  "name": "proj-collab",
-  "project": "$launch/proj",
-  "mode": "collaboration",
+  "name": "proj",
+  "project": "proj",
+  "mode": "local",
+  "source": "$work/proj",
   "status": "running",
   "created": "2026-12-31T08:31:44Z",
   "tools": ["claude", "paseo"],
   "paseo": "online",
   "folders": {
-    "workdir": "$launch/proj",
-    "persistent": "$mounts/proj_persistent",
-    "data": "$mounts/proj-collab_data"
+    "workdir": "$work/proj",
+    "shared": "$mounts/projects/proj/shared",
+    "worktrees": "$mounts/sandboxes/proj/worktrees",
+    "data": "$mounts/sandboxes/proj/data"
   },
-  "connect": "env -u SSH_AUTH_SOCK ssh -a proj-collab.sbx"
+  "connect": "env -u SSH_AUTH_SOCK ssh -a proj.sbx"
 }
 EOF
 )
     [ "$(jq -S '.[0]' <<< "$output")" = "$expected" ]
-    [ "$(listed .name)" = "proj-collab proj-delegate" ]
-    [ "$(listed .paseo)" = "online none" ]
-    [ "$(listed .folders.workdir)" = "$launch/proj $mounts/proj_workdir" ]
+    [ "$(listed '(.name, .mode, .paseo, .tools)')" = 'proj local online ["claude","paseo"] widget clone none []' ]
+    [ "$(listed .folders.workdir)" = "$work/proj $mounts/sandboxes/widget/workdir" ]
 }
 
 @test "ls translates the status and shows a leftover Paseo host as missing until rm" {
     with_paseo
-    af --mode collaboration --with paseo ./proj
-    sandbox=$AFT_STATE/proj-collab.sandbox.json
+    af create local ./proj --with paseo
+    sandbox=$AFT_STATE/proj.sandbox.json
     for state in stopped:stopped hibernating:unknown; do
         jq --arg status "${state%:*}" '.status = $status' "$sandbox" > "$sandbox.new"
         mv "$sandbox.new" "$sandbox"
@@ -360,43 +584,29 @@ EOF
     done
     [ "$(AFT_PASEO_DOWN=1 listed .paseo)" = "unknown" ]
     rm "$sandbox"
-    [ "$(listed '(.name, .status, .created)')" = "proj-collab missing null" ]
-    af rm --mode collaboration ./proj
+    [ "$(listed '(.name, .status, .created)')" = "proj missing null" ]
+    af rm proj
     af ls --json
     [[ $status -eq 0 && $output == "[]" ]] || false
 }
 
-@test "ls leaves out a same-named sandbox of another launch directory" {
-    with_paseo
-    mkdir "$launch/elsewhere"
-    git clone -q "$launch/proj" "$launch/elsewhere/proj"
-    af --mode collaboration --with paseo ./proj
-    af rm --mode collaboration ./proj
-    cd "$launch/elsewhere"
-    run "$AF" --mode collaboration --with paseo ./proj
-    [ "$status" -eq 0 ]
-    af ls --json
-    [ "$output" = "[]" ]
-}
-
-@test "ls includes a sandbox from before the recorded selection" {
-    legacy_sandbox /workspace
-    [ "$(listed '(.name, .tools)')" = "proj-collab null" ]
-}
-
-@test "ls without sandboxes prints an empty list and creates nothing" {
+@test "ls leaves out a same-named sandbox that af did not create" {
+    af create local ./proj
+    af rm proj
+    printf '{"host_mounts": [{"host_path": "/elsewhere", "container_target": "/x", "read_only": false}]}' \
+        > "$AFT_STATE/proj.sandbox.json"
     af ls --json
     [[ $status -eq 0 && $output == "[]" ]] || false
-    [ ! -e "$mounts" ]
-    af --mode collaboration --with claude ./proj
+}
+
+@test "ls without sandboxes prints an empty list, and refuses a list it cannot read" {
+    af ls --json
+    [[ $status -eq 0 && $output == "[]" ]] || false
+    af create local ./proj
     for empty in '' null '[]'; do
         AFT_SBX_LS=$empty af ls --json
         [[ $status -eq 0 && $output == "[]" ]] || false
     done
-}
-
-@test "ls refuses a sandbox list it cannot read" {
-    af --mode collaboration --with claude ./proj
     for list in '{"sandboxes": []}' '[{"id": "x"}]' 'No sandboxes'; do
         AFT_SBX_LS=$list af ls --json
         [[ $status -eq 1 && $output == *"Cannot read the sandbox list"* ]] || false
@@ -407,11 +617,10 @@ EOF
 
 # Print a field of the af plugin's config, as the plugin reads it: paseo_af_config <field>
 paseo_af_config() {
-    python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' \
-        "$AFT_STATE/paseo-home/plugin-data/af/af.json" "$1"
+    jq -r ".$1" "$AFT_STATE/paseo-home/plugin-data/af/af.json"
 }
 
-@test "setup paseo makes the local daemon refuse launches and create sandboxes through af" {
+@test "setup paseo makes the local daemon refuse launches and manage sandboxes through af" {
     with_paseo
     mkdir "$BATS_TEST_TMPDIR/unrelated"
     PATH="$BATS_TEST_TMPDIR/unrelated:$PATH" af setup paseo
@@ -425,26 +634,28 @@ assert config["pluginsEnabled"] is True, config
 plugins = json.load(open(state + "/paseo-plugins.json"))
 assert [(p["id"], p["path"], p["required"]) for p in plugins] == [("af", plugin, True)], plugins
 EOF
+    [ "$(jq -c 'keys' "$AFT_STATE/paseo-home/plugin-data/af/af.json")" = '["afPath","path"]' ]
     [ "$(paseo_af_config afPath)" = "$repo/bin/af" ]
-    [ "$(paseo_af_config launchDir)" = "$launch" ]
     path=$(paseo_af_config path)
     for tool in sbx jq git ssh paseo; do
         # shellcheck disable=SC2016 # $1 expands in the inner shell.
         [ "$(env PATH="$path" sh -c 'command -v "$1"' sh "$tool")" = "$(command -v "$tool")" ]
     done
     [[ :$path: != *":$BATS_TEST_TMPDIR/unrelated:"* ]] || false
+    # The plugin runs af from another folder, which still finds the sandboxes.
+    af create local ./proj
+    cd /
+    run env PATH="$path" "$(paseo_af_config afPath)" ls --json
+    [[ $status -eq 0 && $(jq -r '.[0].name' <<< "$output") == proj ]] || false
 }
 
-@test "setup paseo again reloads the plugin and records the new launch directory" {
+@test "setup paseo again reloads the plugin" {
     with_paseo
     af setup paseo
     [ "$status" -eq 0 ]
-    mkdir "$launch/other"
-    cd "$launch/other" || return
-    run "$AF" setup paseo
+    af setup paseo
     [ "$status" -eq 0 ]
     grep -qx 'paseo plugin reload af' "$AFT_STATE/calls"
-    [ "$(paseo_af_config launchDir)" = "$launch/other" ]
 }
 
 # Print the Paseo version the kit pins.
@@ -468,7 +679,6 @@ paseo_pin() {
 }
 
 @test "setup paseo changes nothing without a matching running daemon or with another plugin source" {
-    without_paseo
     af setup paseo
     [ "$status" -eq 1 ]
     [[ $output == *"Install Paseo"* ]] || false
@@ -488,6 +698,9 @@ paseo_pin() {
     [ "$status" -eq 1 ]
     [[ $output == *"/elsewhere/paseo-plugin"* ]] || false
     rm "$AFT_STATE/paseo-plugins.json"
+    rm "$HOME/.agent-foundry/config.json"
+    af setup paseo
+    [[ $status -eq 1 && $output == *"af is not set up"* ]] || false
     without_command sbx
     af setup paseo
     [ "$status" -eq 1 ]
@@ -496,340 +709,160 @@ paseo_pin() {
     [ ! -e "$AFT_STATE/paseo-home" ]
 }
 
-@test "setup accepts only paseo" {
-    af setup
-    [ "$status" -eq 1 ]
-    [[ $output == *"setup requires paseo"* ]] || false
+@test "setup accepts only --mounts or paseo" {
+    af setup ./proj
+    [[ $status -eq 1 && $output == *"setup accepts only --mounts <dir>, or paseo"* ]] || false
     af setup paseo ./proj
-    [ "$status" -eq 1 ]
-    [[ $output == *"setup paseo accepts no arguments"* ]] || false
-}
-
-@test "delegation is the default and seeds a managed workdir" {
-    af --with claude ./proj
-    [ "$status" -eq 0 ]
-    [ -d "$mounts/proj_workdir/.git" ]
-    [ -f "$AFT_STATE/proj-delegate.sandbox.json" ]
-    run sandbox_field proj-delegate host_mounts
-    [[ $output == *"'host_path': '$mounts/proj_workdir', 'container_target': '$workspace/proj_workdir'"* ]] || false
-    [[ $output == *"'host_path': '$mounts/proj-delegate_data'"* ]] || false
-    [ -d "$mounts/proj-delegate_data/.claude" ]
-    [ ! -e "$mounts/proj-delegate_data/.codex" ]
-}
-
-@test "delegation starts from the local commit and keeps the sandbox's own work" {
-    git -C "$launch/proj" switch -qc feature
-    echo committed > "$launch/proj/file"
-    git -C "$launch/proj" add file
-    git -C "$launch/proj" -c user.email=test@example.com -c user.name=test commit -qm unpushed
-    commit=$(git -C "$launch/proj" rev-parse HEAD)
-    echo pending > "$launch/proj/file"
-    af --with claude ./proj
-    [ "$status" -eq 0 ]
-    [ "$(git -C "$mounts/proj_workdir" branch --show-current)" = feature ]
-    [ "$(git -C "$mounts/proj_workdir" rev-parse HEAD)" = "$commit" ]
-    [ "$(cat "$mounts/proj_workdir/file")" = committed ]
-    [ "$(cat "$launch/proj/file")" = pending ]
-    git -C "$mounts/proj_workdir" switch -qc agent
-    echo agent > "$mounts/proj_workdir/file"
-    git -C "$launch/proj" switch -qc other
-    # Without quotes, no option means a plain reuse.
-    for option in '' --recreate; do
-        # shellcheck disable=SC2086
-        af $option ./proj
-        [ "$status" -eq 0 ]
-        [ "$(git -C "$mounts/proj_workdir" branch --show-current)" = agent ]
-        [ "$(cat "$mounts/proj_workdir/file")" = agent ]
-    done
-}
-
-@test "a sandbox without agents gets an empty data directory and no exports" {
-    af --mode collaboration ./proj
-    [ "$status" -eq 0 ]
-    [[ $output == *"With:       none"* ]] || false
-    [ -z "$(ls -A "$mounts/proj-collab_data")" ]
-    [ -z "$(exports)" ]
-}
-
-@test "reuse keeps the recorded selection" {
-    af --mode collaboration --with claude ./proj
-    af --mode collaboration ./proj
-    [ "$status" -eq 0 ]
-    [[ $output == *"Reusing sandbox proj-collab."* ]] || false
-    [[ $output == *"With:       claude"* ]] || false
-    [ "$(grep -c '^sbx create' "$AFT_STATE/calls")" -eq 1 ]
-    af --mode collaboration --with claude ./proj
-    [ "$status" -eq 0 ]
-}
-
-@test "a different selection on an existing sandbox requires --recreate" {
-    af --mode collaboration --with claude ./proj
-    af --mode collaboration --with claude,codex ./proj
-    [ "$status" -eq 1 ]
-    [[ $output == *"was created with --with 'claude'. Add --recreate"* ]] || false
-    [ "$(grep -c '^sbx rm' "$AFT_STATE/calls")" -eq 0 ]
-}
-
-@test "recreate replaces kits, record and exports and keeps other env lines" {
-    af --mode collaboration --with claude,codex ./proj
-    printf 'export USER_LINE=keep\n' >> "$AFT_STATE/sandbox-persistent.sh"
-    af --mode collaboration --recreate --with codex,vscode ./proj
-    [ "$status" -eq 0 ]
-    grep -q '^sbx rm --force proj-collab$' "$AFT_STATE/calls"
-    [ "$(sandbox_field proj-collab kits)" = "['foundry-mounts', 'foundry-codex', 'foundry-vscode']" ]
-    grep -qx 'with=codex,vscode' "$mounts/.proj-collab.config"
-    run exports
-    [ "$output" = "export USER_LINE=keep
-# >>> agent-foundry >>>
-export CODEX_HOME=$workspace/proj_data/.codex
-# <<< agent-foundry <<<" ]
-    [ -d "$mounts/proj-collab_data/.claude" ]
-}
-
-@test "recreate without --with reuses the recorded selection" {
-    af --mode collaboration --with codex ./proj
-    af --mode collaboration --recreate ./proj
-    [ "$status" -eq 0 ]
-    [ "$(sandbox_field proj-collab kits)" = "['foundry-mounts', 'foundry-codex']" ]
-}
-
-@test "a sandbox from before the data mount is reused without exports" {
-    legacy_sandbox "$workspace"
-    af --mode collaboration ./proj
-    [ "$status" -eq 0 ]
-    [[ $output == *"predates the agent data mount"* ]] || false
-    [[ $output == *"With:       unrecorded"* ]] || false
-    [[ $output != *"Data:"* ]] || false
-    [ ! -e "$AFT_STATE/sandbox-persistent.sh" ]
-}
-
-@test "a sandbox without a record needs --with to recreate and --recreate to change" {
-    legacy_sandbox "$workspace"
-    af --mode collaboration --recreate ./proj
-    [[ $status -eq 1 && $output == *"no recorded tool selection. Pass --with"* ]] || false
-    af --mode collaboration --with claude ./proj
-    [[ $status -eq 1 && $output == *"no recorded tool selection. Add --recreate"* ]] || false
-    [ "$(grep -c '^sbx rm' "$AFT_STATE/calls")" -eq 0 ]
-    af --mode collaboration --recreate --with claude ./proj
-    [ "$status" -eq 0 ]
-    [[ $output == *"Data:       $workspace/proj_data"* ]] || false
-}
-
-@test "a sandbox with mounts under /workspace keeps its paths" {
-    legacy_sandbox /workspace
-    af --mode collaboration ./proj
-    [ "$status" -eq 0 ]
-    [[ $output == *"Workdir:    /workspace/proj_workdir"* ]] || false
-}
-
-@test "a sandbox with unexpected mounts is refused" {
-    legacy_sandbox "$workspace"
-    sed -i.bak 's#proj_persistentdir#elsewhere#' "$AFT_STATE/proj-collab.sandbox.json"
-    af --mode collaboration ./proj
-    [[ $status -eq 1 && $output == *"has different mounts"* ]] || false
-}
-
-@test "login requires an existing sandbox" {
-    af login claude --mode collaboration ./proj
-    [ "$status" -eq 1 ]
-    [[ $output == *"Create it with: af --mode collaboration --with claude ./proj"* ]] || false
+    [[ $status -eq 1 && $output == *"setup paseo accepts no arguments"* ]] || false
 }
 
 @test "login runs the agent with its data directory" {
-    af --mode collaboration --with claude,codex ./proj
-    af login claude --mode collaboration ./proj
+    af create local ./proj --with claude,codex
+    af login proj claude
     [ "$status" -eq 0 ]
-    [[ $output == *"claude auth login CLAUDE_CONFIG_DIR=$workspace/proj_data/.claude"* ]] || false
-    af login codex --mode collaboration ./proj
+    [[ $output == *"claude auth login CLAUDE_CONFIG_DIR=$agent_data/claude"* ]] || false
+    af login proj codex
     [ "$status" -eq 0 ]
-    [[ $output == *"codex login CODEX_HOME=$workspace/proj_data/.codex"* ]] || false
+    [[ $output == *"codex login CODEX_HOME=$agent_data/codex"* ]] || false
+    grep -qx 'ssh -a -t -o ExitOnForwardFailure=yes -L localhost:1455:127.0.0.1:1455 proj.sbx' "$AFT_STATE/calls"
 }
 
-@test "login refuses an agent the sandbox was created without" {
-    af --mode collaboration --with claude ./proj
-    af login codex --mode collaboration ./proj
-    [ "$status" -eq 1 ]
-    [[ $output == *"--with claude,codex --recreate"* ]] || false
-    af login claude --with codex --mode collaboration ./proj
-    [[ $status -eq 1 && $output == *"login does not accept --with"* ]] || false
+@test "login requires a sandbox with the agent" {
+    af login proj claude
+    [[ $status -eq 1 && $output == *"There is no sandbox named proj."* ]] || false
+    af create local ./proj --with claude
+    af login proj codex
+    [[ $status -eq 1 && $output == *"Add it with: af create --recreate proj --with claude,codex"* ]] || false
+    rm "$AFT_STATE/proj.sandbox.json"
+    af login proj claude
+    [[ $status -eq 1 && $output == *"Create it again with: af create --recreate proj"* ]] || false
 }
 
-@test "a failed recreate keeps the new selection for the retry" {
-    af --mode collaboration --with claude ./proj
-    AFT_FAIL_CREATE=1 af --mode collaboration --recreate --with codex ./proj
-    [ "$status" -eq 1 ]
-    [[ $output == *"Retry with: af --mode collaboration --with codex ./proj"* ]] || false
-    af --mode collaboration ./proj
-    [ "$status" -eq 0 ]
-    [ "$(sandbox_field proj-collab kits)" = "['foundry-mounts', 'foundry-codex']" ]
-}
-
-@test "missing kits are reported before the sandbox is deleted" {
-    af --mode collaboration --with claude ./proj
-    mkdir -p "$BATS_TEST_TMPDIR/copy/bin"
-    cp "$AF" "$BATS_TEST_TMPDIR/copy/bin/af"
-    cd "$launch"
-    run "$BATS_TEST_TMPDIR/copy/bin/af" --mode collaboration --recreate ./proj
-    [[ $status -eq 1 && $output == *"Missing kit: "* ]] || false
-    [ "$(grep -c '^sbx rm' "$AFT_STATE/calls")" -eq 0 ]
-    [ -f "$AFT_STATE/proj-collab.sandbox.json" ]
-}
-
-@test "af finds its kits through absolute and relative symlinks" {
-    mkdir -p "$BATS_TEST_TMPDIR/links/nested"
-    ln -s "$AF" "$BATS_TEST_TMPDIR/links/af"
-    ln -s ../af "$BATS_TEST_TMPDIR/links/nested/af"
-    cd "$launch"
-    run "$BATS_TEST_TMPDIR/links/nested/af" --mode collaboration --with claude ./proj
-    [ "$status" -eq 0 ]
-    grep -q -- "--kit $repo/bin/../kits/foundry-claude " "$AFT_STATE/calls"
-}
-
-@test "a missing record keeps the exports and refuses login" {
-    af --mode collaboration --with claude ./proj
-    before=$(exports)
-    rm "$mounts/.proj-collab.config"
-    af --mode collaboration ./proj
-    [ "$status" -eq 0 ]
-    [[ $output == *"has no recorded tool selection"* ]] || false
-    [[ $output == *"With:       unrecorded"* ]] || false
-    [ "$(exports)" = "$before" ]
-    af login claude --mode collaboration ./proj
-    [ "$status" -eq 1 ]
-    [[ $output == *"--with claude --recreate ./proj"* ]] || false
-    [[ $output != *"claude auth login"* ]] || false
-}
-
-@test "a sandbox without the data mount still allows login" {
-    legacy_sandbox "$workspace"
-    af login claude --mode collaboration ./proj
-    [ "$status" -eq 0 ]
-    [[ $output == *"claude auth login CLAUDE_CONFIG_DIR=unset"* ]] || false
-}
-
-@test "an unreadable inspection is not reported as different mounts" {
-    legacy_sandbox "$workspace"
-    printf '{"mounts": []}\n' > "$AFT_STATE/proj-collab.sandbox.json"
-    af --mode collaboration ./proj
-    [[ $status -eq 1 && $output == *"Cannot read the mounts of proj-collab"* ]] || false
-}
-
-@test "a missing jq is reported before setup" {
+@test "a missing jq is reported first" {
     # Provide only what af needs to reach the check.
     mkdir "$BATS_TEST_TMPDIR/tools"
     ln -s "$repo/test/stubs/sbx" "$BATS_TEST_TMPDIR/tools/sbx"
-    cd "$launch"
-    PATH="$BATS_TEST_TMPDIR/tools" run /bin/bash "$AF" ./proj
+    cd "$work"
+    PATH="$BATS_TEST_TMPDIR/tools" run /bin/bash "$AF" create local ./proj
     [[ $status -eq 1 && $output == *"jq is missing"* ]] || false
-    [ ! -e "$mounts" ]
+    [ -z "$(ls -A "$mounts")" ]
 }
 
-@test "an early failure leaves no af-mounts directory" {
-    af login claude ./proj
-    [ "$status" -eq 1 ]
-    [ ! -e "$mounts" ]
-    mkdir "$launch/plain"
-    af ./plain
-    [[ $status -eq 1 && $output == *"requires a local Git checkout"* ]] || false
-    [ ! -e "$mounts" ]
-}
-
-@test "an exported CDPATH does not redirect the project path" {
+@test "an exported CDPATH does not redirect the directory" {
     mkdir -p "$BATS_TEST_TMPDIR/other/proj"
-    CDPATH="$BATS_TEST_TMPDIR/other" af --mode collaboration proj
+    CDPATH="$BATS_TEST_TMPDIR/other" af create local proj
     [ "$status" -eq 0 ]
-    [ "$(cat "$mounts/.proj.source")" = "$launch/proj" ]
+    [ "$(record_field proj .source)" = "\"$work/proj\"" ]
 }
 
-@test "options are accepted after the project directory" {
-    af ./proj --mode collaboration --with claude
+@test "options are accepted after the mode and its source" {
+    af create local ./proj --with claude --name app
     [ "$status" -eq 0 ]
-    [[ $output == *"With:       claude"* ]] || false
-    af ./proj ./other
-    [[ $status -eq 2 && $output == *"Unexpected argument: ./other"* ]] || false
+    [[ $output == *"With:      claude"* ]] || false
+    [ -f "$AFT_STATE/app.sandbox.json" ]
 }
 
 @test "a held lock explains how to recover and is kept" {
-    mkdir -p "$mounts/.proj.lock"
-    af ./proj
-    [[ $status -eq 1 && $output == *"remove it with: rmdir "*".proj.lock"* ]] || false
-    [ -d "$mounts/.proj.lock" ]
+    mkdir -p "$mounts/sandboxes/proj/.lock"
+    af create local ./proj
+    [[ $status -eq 1 && $output == *"remove it with: rmdir "*"/sandboxes/proj/.lock"* ]] || false
+    [ -d "$mounts/sandboxes/proj/.lock" ]
 }
 
 @test "the vscode kit uses the same base image as af" {
-    image=$(sed -n "s/^readonly base_image='\(.*\)'$/\1/p" "$AF")
+    image=$(sed -n "s/^readonly base_image='\(.*\)'$/\1/p" "$repo/lib/af/provision/sbx.sh")
     [ -n "$image" ]
     grep -qF "FROM $image AS cache" "$repo/kits/foundry-vscode/foundry-vscode.dockerfile"
 }
 
-@test "github-token stores the token in the Keychain for the origin repository" {
+@test "github-token stores the token in the Keychain for a URL or a sandbox's origin" {
     platform Darwin
-    origin https://github.com/acme/proj.git
-    store_token tok-mac
+    store_token https://github.com/acme/widget.git tok-url
     [ "$status" -eq 0 ]
-    [[ $output == *"github.com/acme/proj in the macOS Keychain"* ]] || false
-    [[ $output != *tok-mac* ]] || false
+    [[ $output == *"github.com/acme/widget in the macOS Keychain"* ]] || false
+    [[ $output != *tok-url* ]] || false
+    [ "$(security find-generic-password -s af-github -a github.com/acme/widget -w)" = tok-url ]
+    origin git@github.com:acme/proj.git
+    af create local ./proj
+    store_token proj tok-mac
+    [ "$status" -eq 0 ]
     [ "$(security find-generic-password -s af-github -a github.com/acme/proj -w)" = tok-mac ]
-    [ ! -e "$mounts" ]
 }
 
-@test "af points the sandbox's GitHub secret at the Keychain on create and reuse" {
+@test "create points the sandbox's GitHub secret at the Keychain, on create and reuse" {
     platform Darwin
     origin git@github.com:acme/proj.git
-    store_token tok-mac
-    af --mode collaboration --with claude ./proj
+    store_token https://github.com/acme/proj tok-mac
+    af create local ./proj --with claude
     [ "$status" -eq 0 ]
-    [[ $output == *"GitHub:     github.com/acme/proj, token from the macOS Keychain"* ]] || false
+    [[ $output == *"GitHub:    github.com/acme/proj, token from the macOS Keychain"* ]] || false
     [[ $output != *tok-mac* ]] || false
-    [ "$(sandbox_token proj-collab)" = tok-mac ]
-    grep -q '^sbx secret set github --sandbox proj-collab --force --no-input --command /' "$AFT_STATE/calls"
-    af --mode collaboration ./proj
+    [ "$(sandbox_token proj)" = tok-mac ]
+    grep -q '^sbx secret set github --sandbox proj --force --no-input --command /' "$AFT_STATE/calls"
+    af create local ./proj
     [ "$status" -eq 0 ]
-    [ "$(grep -c '^proj-collab github ' "$AFT_STATE/secrets")" -eq 2 ]
+    [ "$(grep -c '^proj github ' "$AFT_STATE/secrets")" -eq 2 ]
+}
+
+@test "a clone's GitHub secret comes from its URL and is set before the clone" {
+    platform Darwin
+    store_token https://github.com/acme/widget.git tok-clone
+    serve https://github.com/acme/widget.git "$work/proj"
+    af create clone https://github.com/acme/widget.git
+    [ "$status" -eq 0 ]
+    [[ $output == *"GitHub:    github.com/acme/widget, token from the macOS Keychain"* ]] || false
+    [ "$(sandbox_token widget)" = tok-clone ]
+    # A private repository needs the secret first. The clone is the last command in the sandbox.
+    [ "$(grep -n '^sbx secret set' "$AFT_STATE/calls" | cut -d: -f1)" -lt "$(grep -n '^ssh -a widget.sbx' "$AFT_STATE/calls" | tail -n 1 | cut -d: -f1)" ]
 }
 
 @test "a rotated token reaches the sandbox without rerunning af" {
     platform Darwin
     origin https://github.com/acme/proj
-    store_token tok-old
-    af --mode collaboration ./proj
-    store_token tok-new
-    [ "$(sandbox_token proj-collab)" = tok-new ]
+    store_token https://github.com/acme/proj tok-old
+    af create local ./proj
+    store_token proj tok-new
+    [ "$(sandbox_token proj)" = tok-new ]
 }
 
 @test "on Linux the token lives in the Secret Service" {
     platform Linux
     origin ssh://git@github.com/acme/proj.git
-    store_token tok-linux
+    store_token https://github.com/acme/proj tok-linux
     [ "$status" -eq 0 ]
     [[ $output == *"github.com/acme/proj in the Secret Service"* ]] || false
     [ "$(secret-tool lookup service af-github repo github.com/acme/proj)" = tok-linux ]
-    af --with claude ./proj
+    af create local ./proj --with claude
     [ "$status" -eq 0 ]
     [[ $output == *"token from the Secret Service"* ]] || false
-    [ "$(sandbox_token proj-delegate)" = tok-linux ]
+    [ "$(sandbox_token proj)" = tok-linux ]
 }
 
-@test "without a stored token af explains how to add one and sets no secret" {
+@test "without a stored token create explains how to add one and sets no secret" {
     platform Darwin
     origin https://github.com/acme/proj.git
-    af --mode collaboration ./proj
+    af create local ./proj
     [ "$status" -eq 0 ]
-    [[ $output == *"GitHub:     github.com/acme/proj, no token stored. Add one with: af github-token ./proj"* ]] || false
+    [[ $output == *"GitHub:    github.com/acme/proj, no token stored. Add one with: af github-token proj"* ]] || false
     [ ! -e "$AFT_STATE/secrets" ]
 }
 
-@test "a project without a GitHub origin gets no GitHub secret" {
+@test "a sandbox without a GitHub repository gets no GitHub secret" {
     platform Darwin
-    af --mode collaboration ./proj
+    af create local ./proj
     [ "$status" -eq 0 ]
-    [[ $output == *"GitHub:     none, no GitHub origin"* ]] || false
+    [[ $output == *"GitHub:    none, no GitHub repository"* ]] || false
+    store_token proj tok
+    [[ $status -eq 1 && $output == *"$work/proj has no Git origin. Add one with: git -C"* ]] || false
     origin https://gitlab.com/acme/proj.git
-    af --mode collaboration ./proj
-    [[ $output == *"GitHub:     none, no GitHub origin"* ]] || false
+    af create local ./proj
+    [[ $output == *"GitHub:    none, no GitHub repository"* ]] || false
     [ ! -e "$AFT_STATE/secrets" ]
-    store_token tok
-    [[ $status -eq 1 && $output == *"has no GitHub origin"* ]] || false
+    store_token proj tok
+    [[ $status -eq 1 && $output == *"https://gitlab.com/acme/proj.git is not a GitHub repository"* ]] || false
+    af create empty notes
+    store_token notes tok
+    [[ $status -eq 1 && $output == *"Sandbox notes has no repository"* ]] || false
 }
 
 @test "a host without a secret store keeps working and explains the token setup" {
@@ -838,22 +871,24 @@ export CODEX_HOME=$workspace/proj_data/.codex
     export PATH
     command -v secret-tool >/dev/null && skip "secret-tool is installed on this host"
     origin https://github.com/acme/proj.git
-    af --mode collaboration ./proj
+    af create local ./proj
     [ "$status" -eq 0 ]
     [[ $output == *"github.com/acme/proj, no secret store. Install secret-tool"* ]] || false
-    store_token tok
+    store_token proj tok
     [[ $status -eq 1 && $output == *"Install secret-tool"* ]] || false
 }
 
 @test "a failed secret update names the retry" {
     platform Darwin
     origin https://github.com/acme/proj.git
-    store_token tok
-    AFT_FAIL_SECRET=1 af --mode collaboration ./proj
-    [[ $status -eq 1 && $output == *"Cannot set the GitHub token on proj-collab. Retry with: af --mode collaboration ./proj"* ]] || false
+    store_token https://github.com/acme/proj.git tok
+    AFT_FAIL_SECRET=1 af create local ./proj
+    [[ $status -eq 1 && $output == *"Cannot set the GitHub token on proj. Retry with: af create local ./proj"* ]] || false
 }
 
-@test "github-token accepts only a project directory" {
-    af github-token --mode collaboration ./proj
-    [[ $status -eq 1 && $output == *"github-token accepts only a project directory"* ]] || false
+@test "github-token accepts only one sandbox or URL" {
+    af github-token --name proj
+    [[ $status -eq 1 && $output == *"github-token accepts only a sandbox name or a repository URL"* ]] || false
+    af github-token proj other
+    [[ $status -eq 1 && $output == *"github-token requires a sandbox name or a repository URL"* ]] || false
 }

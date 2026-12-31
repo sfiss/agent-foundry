@@ -1,0 +1,77 @@
+# shellcheck shell=bash
+# af setup [--mounts <dir>]: record where af keeps its host folders.
+# af setup paseo: make the local Paseo daemon the control daemon.
+
+cmd_setup() {
+    local current target answer
+    current=$(configured_mounts)
+    if [[ -n $opt_mounts ]]; then
+        target=$opt_mounts
+    elif [[ -n $current ]]; then
+        target=$current
+    elif [[ -t 0 ]]; then
+        printf 'Folder for af'"'"'s host files [%s]: ' "$default_mounts"
+        IFS= read -r answer || answer=''
+        target=${answer:-$default_mounts}
+    else
+        target=$default_mounts
+    fi
+    # An answer typed at the prompt may start with a literal ~.
+    # shellcheck disable=SC2088
+    case "$target" in
+        '~') target=$HOME ;;
+        '~/'*) target="$HOME/${target#\~/}" ;;
+    esac
+    case "$target" in
+        *:*|*$'\n'*) fail "SBX mount paths must omit colons and line breaks: $target" ;;
+    esac
+    mkdir -p -- "$target" 2>/dev/null || fail "Cannot create $target."
+    target=$(cd -P -- "$target" && pwd -P)
+    if [[ -n $current && $current != "$target" ]] && holds_sandboxes "$current"; then
+        fail "$current holds sandboxes. Move its content to $target first, then run af setup --mounts $(printf '%q' "$target") again."
+    fi
+    save_config "$target"
+    printf 'Config:   %s\n' "$config_file"
+    printf 'afmounts: %s\n' "$target"
+}
+
+# holds_sandboxes <afmounts directory>
+holds_sandboxes() {
+    local file
+    for file in "$1"/sandboxes/*/sandbox.json; do
+        if [[ -f $file ]]; then return 0; fi
+    done
+    return 1
+}
+
+# Print a PATH with only the folders of the commands af runs, then the system folders. Paseo
+# Desktop starts with a minimal PATH, so the plugin runs af with this one.
+af_path() {
+    local tool found dir out='' store_dir
+    store_dir=$(credential_tool_dir)
+    for tool in sbx jq git ssh paseo; do
+        found=$(command -v "$tool") || fail "$tool is missing from PATH."
+        dir=$(dirname -- "$found")
+        case ":$out:" in *":$dir:"*) ;; *) out="$out${out:+:}$dir" ;; esac
+    done
+    for dir in ${store_dir:+"$store_dir"} /usr/bin /bin /usr/sbin /sbin; do
+        case ":$out:" in *":$dir:"*) ;; *) out="$out:$dir" ;; esac
+    done
+    printf '%s' "$out"
+}
+
+cmd_setup_paseo() {
+    local pin path plugin_dir="$af_root/paseo-plugin"
+    orchestrator_setup_check
+    provision_check
+    load_config
+    path=$(af_path)
+    [[ -d $plugin_dir ]] || fail "Cannot find the af plugin in $plugin_dir."
+    pin=$(jq -r '.dependencies["@getpaseo/cli"]' "$af_root/kits/foundry-paseo/package.json") ||
+        fail "Cannot read the Paseo version the kit pins."
+    orchestrator_setup "$af_root/bin/af" "$plugin_dir" "$pin" "$path"
+    printf 'af:           %s\n' "$af_root/bin/af"
+    printf 'af PATH:      %s\n' "$path"
+    printf '\nCreate sandboxes under Sandboxes in Paseo. Run af setup paseo again after moving this checkout,\n'
+    printf 'sbx, jq, git, ssh or paseo.\n'
+}

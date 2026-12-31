@@ -2,13 +2,6 @@
 schemaVersion: "3"
 kind: mixin
 provides: ["paseo@0.23.2"]
-args:
-  project:
-    required: true
-    pattern: '^[A-Za-z0-9][A-Za-z0-9._-]*$'
-  sandbox:
-    required: true
-    pattern: '^[A-Za-z0-9][A-Za-z0-9._-]*$'
 capabilities:
   - type: com.docker.sandbox/long-running@1
   - type: com.docker.sandbox/lifecycle@1
@@ -16,19 +9,18 @@ capabilities:
       startup:
         - description: Run the Paseo daemon
           background: true
-          # Paths come from the kit args, not /etc/sandbox-persistent.sh: on first boot this hook
-          # runs before af writes that file. Hooks start with SHELL=/bin/sh; agent terminals use it.
+          # Paths are fixed, not read from /etc/sandbox-persistent.sh: on first boot this hook runs
+          # before af writes that file. Hooks start with SHELL=/bin/sh; agent terminals use it.
           command: |
             set -eu
-            workspace=/home/agent/workspace/${{ kit.args.project }}
-            export PASEO_HOME="${workspace}_data/.paseo"
-            export CLAUDE_CONFIG_DIR="${workspace}_data/.claude"
-            export CODEX_HOME="${workspace}_data/.codex"
+            export PASEO_HOME=/home/agent/.agent-data/paseo
+            export CLAUDE_CONFIG_DIR=/home/agent/.agent-data/claude
+            export CODEX_HOME=/home/agent/.agent-data/codex
             export PASEO_LISTEN=127.0.0.1:6767
             # Dictation downloads a speech model of about 600 MB at every start unless switched off.
             export PASEO_DICTATION_ENABLED=false
             export SHELL=/bin/bash
-            paseo daemon config set worktrees.root "${workspace}_persistentdir/worktrees/${{ kit.args.sandbox }}" >/dev/null
+            paseo daemon config set worktrees.root /home/agent/workspace/worktrees >/dev/null
             exec paseo daemon run
           # A hook sees only the variables it declares. The daemon passes these to agents.
           env:
