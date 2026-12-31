@@ -1,8 +1,8 @@
 #!/bin/bash
 # Exercise af against real SBX on the host with a throwaway project: create, reuse, recreate
 # with agent data kept, the VS Code kit, the Paseo daemon on loopback only and its registration on
-# the host's Paseo daemon, and a Compose service behind a loopback-only published port. Removes
-# what it creates.
+# the host's Paseo daemon, and a Compose service behind a loopback-only published port. Ends
+# with af ls and af rm, and removes what it creates.
 set -euo pipefail
 
 repo=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
@@ -134,4 +134,15 @@ done
 [[ ${reached:-false} == true ]] || die "The published port did not reach the Compose service."
 sbx port unpublish "$sandbox" "$host_port:8080" >/dev/null
 
-printf '\nAll host checks passed. Removing %s.\n' "$sandbox"
+step "List it, remove it and check that its data stays"
+run_af "\"name\": \"$sandbox\"" ls --json
+[[ $(jq -r '.[0].status' <<< "$output") == running ]] || die "af ls does not show it running:"$'\n'"$output"
+sbx stop "$sandbox" >/dev/null
+run_af '"status": "stopped"' ls --json
+run_af "Removed sandbox $sandbox." rm --mode collaboration "$name"
+if grep -Fxq -- "$sandbox" < <(sbx ls --quiet); then die "$sandbox still exists after af rm."; fi
+[[ $control == false || -z $(paseo_registrations) ]] || die "The host's Paseo daemon still has $sandbox."
+[[ $(<"$launch/af-mounts/${sandbox}_data/.claude/af-smoke-marker") == kept ]] || die "af rm changed the agent data."
+[[ $("$af" ls --json) == '[]' ]] || die "af ls still lists a removed sandbox."
+
+printf '\nAll host checks passed.\n'
