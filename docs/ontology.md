@@ -42,7 +42,7 @@ flowchart TD
 |---|---|---|
 | **Host machine** | The trusted workstation or server that runs `af`, SBX and the developer's tools. Never runs agents. Say "host machine" when "host" could mean a Paseo host. | Exists |
 | **`af`** | The provisioning CLI. Creates, reuses, recreates, lists and removes sandboxes, prepares their host directories and applies host-side settings such as the GitHub token. | Exists |
-| **Config** | `~/.agent-foundry/config.json`, written by `af setup`. Names the `afmounts` directory. | Exists |
+| **Config** | `~/.agent-foundry/config.json`, written by `af setup`. Names the `afmounts` directory and, optionally, the folder holding the developer's projects. | Exists |
 | **`afmounts`** | The host folder with every project's shared directory, and each sandbox's record, data, worktrees and managed workdir. | Exists |
 | **Project** | A name that groups sandboxes, taken from the directory, the repository or the given name, or `--project`. Its sandboxes share one shared directory. | Exists |
 | **Mode** | Where a sandbox's workdir comes from: **local** (a host directory), **clone** (a Git URL, cloned inside the sandbox) or **empty**. Required. | Exists |

@@ -6,7 +6,7 @@ import { isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
 import type { PluginSubscriptionContext } from "@getpaseo/plugin/server";
 import { z } from "zod";
-import { afConfig, sandbox, type AfConfig, type JobEvent, type JobSummary, type Sandbox } from "../shared/sandboxes";
+import { afConfig, projectDirs, sandbox, type AfConfig, type JobEvent, type JobSummary } from "../shared/sandboxes";
 
 const setupHint = "Run af setup, then af setup paseo.";
 
@@ -28,20 +28,30 @@ function afOptions({ path }: AfConfig) {
   return { cwd: homedir(), env: path ? { ...process.env, PATH: path } : process.env };
 }
 
-export async function readSandboxes(config: AfConfig): Promise<Sandbox[]> {
+// af runs without a shell, so expand a leading ~ as a shell would.
+export function expandHome(path: string): string {
+  return path === "~" || path.startsWith("~/") ? homedir() + path.slice(1) : path;
+}
+
+// Runs an af command that prints JSON, such as af ls --json, and checks it against its schema.
+async function readJson<T>(config: AfConfig, args: string[], schema: z.ZodType<T>): Promise<T> {
+  const command = `af ${args.join(" ")}`;
   let stdout: string;
   try {
-    ({ stdout } = await promisify(execFile)(config.afPath, ["ls", "--json"], { ...afOptions(config), timeout: 30_000 }));
+    ({ stdout } = await promisify(execFile)(config.afPath, args, { ...afOptions(config), timeout: 30_000 }));
   } catch (error) {
     const { killed, stderr, message } = error as { killed?: boolean; stderr?: string; message: string };
-    throw new Error(killed ? "af ls did not answer within 30 seconds." : stderr?.trim() || message);
+    throw new Error(killed ? `${command} did not answer within 30 seconds.` : stderr?.trim() || message);
   }
   try {
-    return z.array(sandbox).parse(JSON.parse(stdout));
+    return schema.parse(JSON.parse(stdout));
   } catch {
-    throw new Error("The plugin cannot read this af's sandbox list. Run af setup paseo again to reload the plugin.");
+    throw new Error(`The plugin cannot read the output of ${command}. Run af setup paseo again to reload the plugin.`);
   }
 }
+
+export const readSandboxes = (config: AfConfig) => readJson(config, ["ls", "--json"], z.array(sandbox));
+export const readDirs = (config: AfConfig) => readJson(config, ["dirs", "--json"], projectDirs);
 
 interface Job extends JobSummary {
   events: JobEvent[];

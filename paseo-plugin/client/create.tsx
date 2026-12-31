@@ -11,7 +11,7 @@ import {
 } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { createSandbox, listFolders, modes, tools } from "../shared/sandboxes";
+import { createSandbox, listDirs, modes, tools } from "../shared/sandboxes";
 import { JobOutput } from "./runs";
 import { BackRow, useConfig, type ViewProps } from "./view";
 
@@ -21,7 +21,7 @@ type Tool = (typeof tools)[number];
 const sources: Record<Mode, { label: string; hint: string; placeholder: string }> = {
   local: {
     label: "Directory",
-    hint: "On this host, mounted as the workdir. Type it, or choose it below. Relative paths and ~ start in your home folder.",
+    hint: "On this host, mounted as the workdir. Type it, or choose one of your projects below. Relative paths and ~ start in your home folder.",
     placeholder: "~/src/my-project",
   },
   clone: {
@@ -112,54 +112,42 @@ export function Create({ theme, open }: ViewProps) {
           />
         </SettingsCard>
       </SettingsSection>
-      {mode === "local" ? <FolderPicker selected={source} onChoose={choose} /> : null}
+      {mode === "local" ? <ProjectDirs selected={source} onChoose={choose} /> : null}
       {start.data ? <JobOutput key={start.data.jobId} jobId={start.data.jobId} theme={theme} /> : null}
     </>
   );
 }
 
-// Browses this host's folders, starting in the home folder. A Git repository is chosen directly;
-// another folder opens, and Use this folder chooses the one shown.
-function FolderPicker({ selected, onChoose }: { selected: string; onChoose(path: string): void }) {
-  const list = useRpc(listFolders);
-  const [path, setPath] = useState<string>();
-  const folders = useQuery({ queryKey: ["af", "folders", path ?? "~"], queryFn: () => list({ path }) });
-  const shown = folders.data;
+// The folders in the projects folder that af setup --projects recorded, one level only.
+function ProjectDirs({ selected, onChoose }: { selected: string; onChoose(path: string): void }) {
+  const list = useRpc(listDirs);
+  const dirs = useQuery({ queryKey: ["af", "dirs"], queryFn: () => list({}) });
+  const data = dirs.data;
 
   return (
-    <SettingsSection title="Choose the directory">
+    <SettingsSection title="Your projects">
       <SettingsCard>
-        {folders.error ? (
-          <SettingsRow label="Cannot list this folder" error={folders.error.message} />
-        ) : !shown ? (
+        {dirs.error ? (
+          <SettingsRow label="Cannot list your projects" error={dirs.error.message} />
+        ) : !data ? (
           <SettingsRow label="Loading…" />
+        ) : !data.projects ? (
+          <SettingsRow
+            label="No projects folder set"
+            hint="To choose from its folders here, run on this host: af setup --projects <dir>"
+          />
+        ) : data.dirs.length === 0 ? (
+          <SettingsRow label={`No folders in ${data.projects}`} />
         ) : (
-          <>
+          data.dirs.map((dir) => (
             <SettingsAction
-              label={shown.path}
-              hint={selected === shown.path ? "Chosen" : "The folder shown"}
-              actionLabel="Use this folder"
-              onPress={() => onChoose(shown.path)}
+              key={dir.path}
+              label={dir.name}
+              hint={[dir.git ? "Git repository" : "Folder", selected === dir.path ? "chosen" : ""].filter(Boolean).join(", ")}
+              actionLabel="Use"
+              onPress={() => onChoose(dir.path)}
             />
-            {shown.parent ? (
-              <SettingsAction label=".." hint={shown.parent} actionLabel="Up" onPress={() => setPath(shown.parent ?? undefined)} />
-            ) : null}
-            {shown.folders.map((folder) =>
-              folder.git ? (
-                <SettingsAction
-                  key={folder.path}
-                  label={folder.name}
-                  hint={selected === folder.path ? "Git repository, chosen" : "Git repository"}
-                  actionLabel="Use"
-                  onPress={() => onChoose(folder.path)}
-                />
-              ) : (
-                <SettingsAction key={folder.path} label={folder.name} actionLabel="Open" onPress={() => setPath(folder.path)} />
-              ),
-            )}
-            {shown.folders.length === 0 ? <SettingsRow label="No subfolders." /> : null}
-            {shown.truncated ? <SettingsRow label={`Showing the first ${shown.folders.length}. Type the path above instead.`} /> : null}
-          </>
+          ))
         )}
       </SettingsCard>
     </SettingsSection>

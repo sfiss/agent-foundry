@@ -68,7 +68,7 @@ A project is a name: the directory's, the repository's or the given one, or `--p
 
 | Host path | Use for |
 |---|---|
-| `~/.agent-foundry/config.json` | `{"mounts": "<afmounts>"}` |
+| `~/.agent-foundry/config.json` | `{"mounts": "<afmounts>", "projects": "<dir>"}`; `projects` is optional and only lists choices for `local` mode |
 | `afmounts/projects/<project>/shared/` | What a project's sandboxes and the host exchange |
 | `afmounts/sandboxes/<sandbox>/sandbox.json` | `af`'s record of the sandbox: name, backend, project, mode, source, branch and tools. Never mounted, so a sandbox cannot change it. |
 | `afmounts/sandboxes/<sandbox>/.lock` | Held while `af` changes the sandbox |
@@ -202,7 +202,7 @@ The Paseo plugin and scripts rely only on these:
 |---|---|
 | Commands | As `af --help` lists them |
 | Exit codes | `0` success, `1` failure with `af: <reason>` on stderr, `2` wrong usage with the help |
-| `af ls --json` | The fields in the [usage guide](usage.md#list-sandboxes-for-programs) |
+| `af ls --json`, `af dirs --json` | The fields in the usage guide: [sandboxes](usage.md#list-sandboxes-for-programs), [project folders](usage.md#list-project-folders-for-programs) |
 
 ## Workspace and collaboration
 
@@ -253,7 +253,7 @@ Launches on a connected host do not pass the control daemon's hook. Sandbox daem
 
 ### Plugin
 
-- **One interface:** the plugin runs `af` and reads [`af ls --json`](usage.md#list-sandboxes-for-programs). It knows nothing about SBX. The only thing it reads on the host itself is folder names, for choosing a `local` directory.
+- **One interface:** the plugin runs `af` and reads [`af ls --json`](usage.md#list-sandboxes-for-programs) and [`af dirs --json`](usage.md#list-project-folders-for-programs). It knows nothing about SBX and reads nothing on the host itself.
 - **Config:** `af setup paseo` records `af`'s path and a PATH, because Paseo Desktop starts with a minimal one. `af` finds its host folders through its own config, so the plugin runs it from any directory.
 - **Jobs:** create and remove run in the background with their output kept in memory, so a plugin reload forgets past runs but no sandboxes.
 - **Permission:** every call needs `daemon.manage`, the owner's permission.
@@ -270,7 +270,7 @@ Launches on a connected host do not pass the control daemon's hook. Sandbox daem
 | Remaining risk | Handling |
 |---|---|
 | A host process can reach the control daemon's port and drive agents in every sandbox | Same trust as the host user, who can SSH into each. On a shared host, set a daemon password. |
-| The plugin runs with the host user's rights, and lists folder names anywhere that user can read | Own reviewed code. Limit what remote clients may call before allowing them. |
+| The plugin runs with the host user's rights | Own reviewed code. Limit what remote clients may call before allowing them. |
 | Agents in one sandbox can drive each other through its daemon | Accepted inside the trust boundary. Use separate sandboxes for untrusted work. |
 | Paseo homes hold credentials and history | Treat the data directory and the host's `~/.paseo` as credentials. |
 

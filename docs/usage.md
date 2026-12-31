@@ -33,6 +33,12 @@ af setup
 
 It records the choice in `~/.agent-foundry/config.json`. Every other command needs it, and works from any directory. To move `afmounts` later, move its content first, then run `af setup --mounts <dir>` again.
 
+Optionally, name the folder that holds your projects. The Paseo app's create form then offers its subfolders for `local` mode:
+
+```sh
+af setup --projects ~/src
+```
+
 ### Paseo
 
 Install the version the [kit](../kits/foundry-paseo/package.json) pins or a later patch release. With Paseo Desktop open, run:
@@ -176,13 +182,22 @@ af rm project-a
 | `folders` | Host paths of `workdir`, `shared`, `worktrees` and `data` |
 | `connect` | Command that opens a shell in the sandbox |
 
+### List project folders for programs
+
+`af dirs --json` prints the direct subfolders of the projects folder, leaving out hidden ones:
+
+| Field | Value |
+|---|---|
+| `projects` | The projects folder, or `null` when none is set |
+| `dirs` | One entry per subfolder: `name`, absolute `path`, and `git`, whether it is a Git repository |
+
 ## Use the Paseo app
 
 After [`af setup paseo`](#paseo), the app reaches every sandbox created `--with paseo` as a host named after it.
 
 | Step | Where | How |
 |---|---|---|
-| 1. Create a sandbox | App: **Sandboxes → New**, or a terminal | Mode with its folder (typed, or chosen in the folder list, which marks Git repositories), URL or name; optional sandbox name, project and branch; tools. The app always adds `paseo`; in a terminal, pass `--with paseo`. |
+| 1. Create a sandbox | App: **Sandboxes → New**, or a terminal | Mode with its folder (typed, or chosen from your [projects folder](#host-setup)), URL or name; optional sandbox name, project and branch; tools. The app always adds `paseo`; in a terminal, pass `--with paseo`. |
 | 2. Sign in to the agents | Host terminal | [`af login <sandbox> claude`](#sign-in-to-the-agents), and `codex`. Once per sandbox. |
 | 3. Work in the checkout | App: the sandbox's host, its project, **Chat** | `af` added `/home/agent/workspace/<project>` as the project. Agents start there; in `local` mode, their edits show in your folder on the host. |
 | 4. One task, one worktree | App: new workspace with **Isolation: New worktree** | Lands in `~/workspace/worktrees`, on the host in `afmounts/sandboxes/<sandbox>/worktrees/`. |

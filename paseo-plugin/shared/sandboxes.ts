@@ -74,17 +74,17 @@ export const recreateSandbox = defineRpc({
   output: z.object({ jobId: z.string() }),
 });
 
-// The subfolders of a folder on this host, for choosing a local mode directory. Hidden ones are left
-// out. Starts in the home folder; a relative path or ~ starts there too.
-export const listFolders = defineRpc({
-  name: "host.folders",
-  input: z.object({ path: z.string().optional() }),
-  output: z.object({
-    path: z.string(),
-    parent: z.string().nullable(),
-    folders: z.array(z.object({ name: z.string(), path: z.string(), git: z.boolean() })),
-    truncated: z.boolean(),
-  }),
+// The format of `af dirs --json`: the direct subfolders of the projects folder that
+// `af setup --projects` recorded, for choosing a local mode directory. projects is null without one.
+export const projectDirs = z.object({
+  projects: z.string().nullable(),
+  dirs: z.array(z.object({ name: z.string(), path: z.string(), git: z.boolean() })),
+});
+
+export const listDirs = defineRpc({
+  name: "sandbox.dirs",
+  input: z.object({}),
+  output: projectDirs,
 });
 
 export const removeSandbox = defineRpc({
