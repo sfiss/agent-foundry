@@ -19,8 +19,8 @@ type Mode = (typeof modes)[number];
 type Tool = (typeof tools)[number];
 
 const toolHints: Record<Tool, string> = {
-  claude: "Claude Code CLI. Sign in afterwards on this host with: af login <sandbox> claude",
-  codex: "Codex CLI. Sign in afterwards on this host with: af login <sandbox> codex",
+  claude: "Claude Code CLI. Sign in afterward in the sandbox details",
+  codex: "Codex CLI. Sign in afterward in the sandbox details",
   vscode: "What VS Code needs to connect over Remote SSH",
 };
 

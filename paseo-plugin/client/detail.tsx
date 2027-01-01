@@ -3,14 +3,17 @@ import { Modal, SettingsAction, SettingsCard, SettingsRow, SettingsSection, Sett
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { Text } from "react-native";
+import type { LoginAttempt } from "../shared/logins";
+import { LoginActions, LoginFlow } from "./logins";
 import { recreateSandbox, removeSandbox, tools, type Sandbox } from "../shared/sandboxes";
 import { JobOutput } from "./runs";
-import { BackRow, loginsLabel, paseoLabels, statusLabels, useLogins, useSandboxes, type ViewProps } from "./view";
+import { BackRow, paseoLabels, statusLabels, useSandboxes, type ViewProps } from "./view";
 
 export function Detail({ name, theme, open }: ViewProps & { name: string }) {
   const sandboxes = useSandboxes();
   const sandbox = sandboxes.data?.find((item) => item.name === name);
   const [jobId, setJobId] = useState<string>();
+  const [loginAttempt, setLoginAttempt] = useState<LoginAttempt>();
   // Set while a recreate or remove started here runs, so only one runs at a time.
   const [busy, setBusy] = useState(false);
   const started = (id: string) => {
@@ -24,7 +27,12 @@ export function Detail({ name, theme, open }: ViewProps & { name: string }) {
       {sandbox ? (
         <>
           <Info sandbox={sandbox} />
-          <Actions sandbox={sandbox} theme={theme} busy={busy} onStarted={started} />
+          {loginAttempt ? (
+            <LoginFlow key={loginAttempt.id} attempt={loginAttempt} theme={theme} onClose={() => setLoginAttempt(undefined)} />
+          ) : (
+            <LoginActions sandbox={sandbox} disabled={busy} onStart={setLoginAttempt} />
+          )}
+          <Actions sandbox={sandbox} theme={theme} busy={busy || !!loginAttempt} onStarted={started} />
         </>
       ) : (
         <SettingsSection title={name}>
@@ -57,14 +65,12 @@ function githubLabel({ name, github }: Sandbox): string {
 
 function Info({ sandbox }: { sandbox: Sandbox }) {
   const { name, status, project, mode, source, tools, created, paseo, folders, connect } = sandbox;
-  const logins = useLogins(sandbox);
   const rows: [string, string][] = [
     ["Status", statusLabels[status]],
     ["Project", project],
     ["Mode", mode],
     ["Source", source ?? "—"],
     ["Tools", tools.join(", ") || "None"],
-    ["Logins", loginsLabel(sandbox, logins)],
     ["Created", created ? new Date(created).toLocaleString() : "—"],
     ["Paseo", paseoLabels[paseo]],
     ["GitHub", githubLabel(sandbox)],

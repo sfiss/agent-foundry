@@ -16,3 +16,33 @@ tool_codex_login_status() { printf 'codex login status'; }
 tool_codex_login_hint() {
     printf 'Keep this terminal open until the browser reports the sign-in.'
 }
+
+# The browser's callback URL belongs to the sandbox's Codex listener. Pass its query through
+# curl's stdin and follow only the CLI's loopback completion redirect, after the exchange.
+tool_codex_relay() {
+    cat <<'SH'
+exec 4</dev/null
+relay_response() {
+    local callback='^http://(localhost|127\.0\.0\.1):(1455|1457)/auth/callback\?([A-Za-z0-9._~%&=+:-]+)$'
+    local redirect origin
+    if [[ ! $1 =~ $callback ]]; then
+        echo "Expected the Codex loopback callback URL." >&2
+        return 1
+    fi
+    origin="http://127.0.0.1:${BASH_REMATCH[2]}"
+    redirect=$(printf 'url = "%s/auth/callback?%s"\n' "$origin" "${BASH_REMATCH[3]}" |
+        curl -q --noproxy '*' --silent --fail --max-time 60 --output /dev/null --write-out '%{redirect_url}' --config -) || {
+        echo "Codex did not accept the browser callback." >&2
+        return 1
+    }
+    case "$redirect" in
+        "$origin/success"|"$origin/success?"*)
+            printf 'url = "%s/success"\n' "$origin" |
+                curl -q --noproxy '*' --silent --fail --max-time 10 --output /dev/null --config -
+            ;;
+        https://*) ;; # A hosted success page needs no request from af. Codex exits on its own.
+        *) echo "Codex did not report sign-in completion." >&2; return 1 ;;
+    esac
+}
+SH
+}

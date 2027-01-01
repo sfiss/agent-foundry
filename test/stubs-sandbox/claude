@@ -6,6 +6,26 @@
 agent=$(basename "$0")
 kits=$(jq -r '.kits[]' "$AFT_STATE/$AFT_SANDBOX.sandbox.json")
 printf '%s\n' "$kits" | grep -qx "foundry-$agent" || exit 127
+if [ "${AFT_RELAY_LOGIN:-}" = 1 ]; then
+    case "$agent $*" in
+        "claude auth login")
+            [ "${CLAUDE_CONFIG_DIR:-}" = /home/agent/.agent-data/claude ] || exit 1
+            printf '%s\n' 'https://claude.ai/oauth/authorize?state=synthetic-state'
+            IFS= read -r code && [ "$code" = 'synthetic-code#synthetic-state' ] || exit 1
+            echo claude > "$AFT_STATE/$AFT_SANDBOX.logins"
+            exit 0
+            ;;
+        "codex login")
+            [ "${CODEX_HOME:-}" = /home/agent/.agent-data/codex ] || exit 1
+            printf '%s\n' 'https://auth.openai.com/oauth/authorize?state=synthetic-state'
+            while [ ! -f "$AFT_STATE/codex-complete" ]; do
+                command -p sleep 0.02
+            done
+            echo codex > "$AFT_STATE/$AFT_SANDBOX.logins"
+            exit 0
+            ;;
+    esac
+fi
 case "$agent $*" in
     "claude auth status") home=${CLAUDE_CONFIG_DIR:-} ;;
     "codex login status") home=${CODEX_HOME:-} ;;

@@ -24,7 +24,7 @@ export function loadConfig(dataDir: string): AfConfig {
 
 // af finds its sandboxes from anywhere. It runs in the home folder, where relative local
 // directories start, with the PATH it was set up with.
-function afOptions({ path }: AfConfig) {
+export function afOptions({ path }: AfConfig) {
   return { cwd: homedir(), env: path ? { ...process.env, PATH: path } : process.env };
 }
 

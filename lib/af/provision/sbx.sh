@@ -86,6 +86,11 @@ provision_attach() {
     exec env -u SSH_AUTH_SOCK ssh "${options[@]}" "$1.sbx" "$3"
 }
 
+# Replace this process with a sandbox login relay. Keep stdin and disable PTYs and port forwards.
+provision_relay() {
+    exec env -u SSH_AUTH_SOCK ssh -a -T -o BatchMode=yes -o ClearAllForwardings=yes "$1.sbx" "$2"
+}
+
 # Point a sandbox's secret for a service at a host command that prints it:
 # provision_set_secret <sandbox> <service> <command>
 provision_set_secret() {

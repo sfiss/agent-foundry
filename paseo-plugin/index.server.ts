@@ -1,4 +1,6 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
+import { Logins } from "./server/logins";
+import { cancelLogin, readLogin, startLogin, submitLogin } from "./shared/logins";
 import { Jobs, loadConfig, readAgentLogins, readDirs, readSandboxes } from "./server/jobs";
 import {
   createArgs,
@@ -24,6 +26,7 @@ export default function contribute(server: PluginServerContext) {
 
   // Manages sandboxes through af, which adds and removes each one as a host of this daemon.
   const jobs = new Jobs();
+  const logins = new Logins();
   server.handle(readConfig, () => {
     try {
       const { afPath } = loadConfig(server.dataDir);
@@ -47,5 +50,13 @@ export default function contribute(server: PluginServerContext) {
   server.handle(listJobs, () => jobs.list());
   server.handle(watchJob, (input, context) => jobs.watch(input, context));
 
-  return removeHook;
+  server.handle(startLogin, (input, { account }) => logins.start(loadConfig(server.dataDir), input, account.id));
+  server.handle(readLogin, (input, { account }) => logins.read(input, account.id));
+  server.handle(submitLogin, (input, { account }) => logins.submit(input, account.id));
+  server.handle(cancelLogin, (input, { account }) => logins.cancel(input, account.id));
+
+  return () => {
+    logins.stop();
+    removeHook();
+  };
 }

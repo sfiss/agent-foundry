@@ -862,6 +862,70 @@ paseo_pin() {
     [[ $status -eq 1 && $output == *"Create it again with: af create --recreate proj"* ]] || false
 }
 
+@test "relayed Claude login takes the browser code on stdin in the sandbox" {
+    af create local ./proj --with claude
+    export AFT_RELAY_LOGIN=1
+    af login --relay proj claude <<< 'synthetic-code#synthetic-state'
+    [ "$status" -eq 0 ]
+    [[ $output == *"https://claude.ai/oauth/authorize?"* ]] || false
+    [[ $output != *"synthetic-code"* ]] || false
+    af logins --json proj
+    [ "$output" = '{"claude":"signed-in"}' ]
+}
+
+@test "relayed Codex login sends the callback and completes inside the sandbox" {
+    af create local ./proj --with codex
+    export AFT_RELAY_LOGIN=1
+    af login --relay proj codex <<< 'http://localhost:1455/auth/callback?code=synthetic-code&state=synthetic-state'
+    [ "$status" -eq 0 ]
+    [[ $output == *"https://auth.openai.com/oauth/authorize?"* ]] || false
+    [[ $output != *"synthetic-code"* ]] || false
+    af logins --json proj
+    [ "$output" = '{"codex":"signed-in"}' ]
+    ! grep -q 'ssh .* -L ' "$AFT_STATE/calls" || false
+}
+
+@test "relayed Codex login accepts the CLI's fallback loopback port" {
+    af create local ./proj --with codex
+    export AFT_RELAY_LOGIN=1 AFT_CODEX_PORT=1457
+    af login --relay proj codex <<< 'http://127.0.0.1:1457/auth/callback?code=synthetic-code&state=synthetic-state'
+    [ "$status" -eq 0 ]
+    af logins --json proj
+    [ "$output" = '{"codex":"signed-in"}' ]
+}
+
+@test "relayed Codex login refuses a callback outside the loopback endpoint" {
+    af create local ./proj --with codex
+    export AFT_RELAY_LOGIN=1
+    af login --relay proj codex <<< 'http://localhost:1455@other.test/auth/callback?code=synthetic-code'
+    [ "$status" -ne 0 ]
+    [[ $output == *"Expected the Codex loopback callback URL"* ]] || false
+    [ ! -e "$AFT_STATE/codex-callback" ]
+    af logins --json proj
+    [ "$output" = '{"codex":"signed-out"}' ]
+}
+
+@test "relayed Codex login ends when its browser input closes" {
+    af create local ./proj --with codex
+    export AFT_RELAY_LOGIN=1
+    af login --relay proj codex < /dev/null
+    [ "$status" -ne 0 ]
+    [[ $output == *"Sign-in input closed"* ]] || false
+    [ ! -e "$AFT_STATE/codex-callback" ]
+    af logins --json proj
+    [ "$output" = '{"codex":"signed-out"}' ]
+}
+
+@test "relayed login leaves a stopped sandbox stopped" {
+    af create local ./proj --with claude
+    jq '.status = "stopped"' "$AFT_STATE/proj.sandbox.json" > "$BATS_TEST_TMPDIR/s.json"
+    mv "$BATS_TEST_TMPDIR/s.json" "$AFT_STATE/proj.sandbox.json"
+    : > "$AFT_STATE/calls"
+    af login --relay proj claude
+    [[ $status -eq 1 && $output == *"Sandbox proj is not running."* ]] || false
+    ! grep -q '^ssh' "$AFT_STATE/calls" || false
+}
+
 @test "logins reports whether each agent in a running sandbox is signed in" {
     af create local ./proj --with claude,codex,vscode
     echo claude > "$AFT_STATE/proj.logins"
