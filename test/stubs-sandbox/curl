@@ -12,5 +12,12 @@ case "$config" in
         [ -f "$AFT_STATE/codex-callback" ] || exit 1
         touch "$AFT_STATE/codex-complete"
         ;;
-    *) exit 1 ;;
+    'url = "'"$origin"'/auth/callback?error=access_denied&state=synthetic-state"')
+        # Codex sends a 200 HTML error page with no redirect for a provider rejection.
+        exit 0
+        ;;
+    'url = "'"$origin"'/auth/callback?code=synthetic-timeout&state=synthetic-state"')
+        exit 28
+        ;;
+    *) exit 22 ;;
 esac

@@ -10,14 +10,14 @@ if [ "${AFT_RELAY_LOGIN:-}" = 1 ]; then
     case "$agent $*" in
         "claude auth login")
             [ "${CLAUDE_CONFIG_DIR:-}" = /home/agent/.agent-data/claude ] || exit 1
-            printf '%s\n' 'https://claude.ai/oauth/authorize?state=synthetic-state'
+            printf '%s\n' 'https://claude.ai/oauth/authorize?synthetic-opaque-token'
             IFS= read -r code && [ "$code" = 'synthetic-code#synthetic-state' ] || exit 1
             echo claude > "$AFT_STATE/$AFT_SANDBOX.logins"
             exit 0
             ;;
         "codex login")
             [ "${CODEX_HOME:-}" = /home/agent/.agent-data/codex ] || exit 1
-            printf '%s\n' 'https://auth.openai.com/oauth/authorize?state=synthetic-state'
+            printf 'https://auth.openai.com/oauth/authorize?state=synthetic-state&redirect_uri=http%%3A%%2F%%2F127.0.0.1%%3A%s%%2Fauth%%2Fcallback\n' "${AFT_CODEX_PORT:-1455}"
             while [ ! -f "$AFT_STATE/codex-complete" ]; do
                 command -p sleep 0.02
             done

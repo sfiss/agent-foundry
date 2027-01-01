@@ -260,6 +260,8 @@ Launches on a connected host do not pass the control daemon's hook. Sandbox daem
 - **Agent sign-in:** the details screen runs `af login --relay`. The owner submits the browser response over the Paseo connection. The plugin passes it on stdin and keeps it out of Runs. The sandbox CLI owns OAuth and credential storage. Codex callback requests stay on sandbox loopback.
 - **Permission:** every call needs `daemon.manage`, the owner's permission.
 
+The app uses the Codex browser callback because device-code sign-in can be disabled for the account.
+
 ### Decisions and risks
 
 | Choice | Reason |

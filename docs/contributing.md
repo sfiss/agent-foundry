@@ -77,7 +77,7 @@ The kit pins an exact version. The plugin accepts it and later patch releases, s
 
 ### Update an agent CLI
 
-When updating the Codex or Claude Code kit, check its [Paseo sign-in flow](usage.md#sign-in-from-paseo). Use a disposable sandbox for browser verification and record the result in the pull request.
+When updating the Codex or Claude Code kit, check its [Paseo sign-in flow](usage.md#sign-in-from-paseo). First check that the new CLI produces a link the plugin accepts. Use a throwaway config in a network-disabled container and stop after the link appears. Use a disposable sandbox for browser verification and record the result in the pull request.
 
 ### Ruleset for `main`
 
@@ -101,7 +101,7 @@ In **Settings > General > Pull Requests**, set the default message of **Allow me
 |---|---|---|
 | `make lint` | ShellCheck over the shell scripts in `bin/`, `lib/`, `.githooks/`, `kits/` and `test/`, the [boundaries between `af`'s layers](architecture.md#structure-of-af), Bats checks that cannot fail, and [relative links and anchors](../test/doc-links) in tracked Markdown. ShellCheck runs from a pinned image, so local runs and CI agree; without Docker it falls back to ShellCheck on PATH, whose version may report different findings. | Docker or ShellCheck, and Python 3 |
 | `make test` | The [`af` tests](../test/af.bats) and [link check tests](../test/doc-links.bats) under bash 3.2, the version macOS ships, then on Debian with a real Secret Service, including [its own tests](../test/secret-service.bats). | Docker |
-| `make typecheck` | The [Paseo plugin](../paseo-plugin/) against its pinned SDK. Paseo compiles the plugin itself, so this check is the only one before install. | Docker |
+| `make typecheck` | The [Paseo plugin](../paseo-plugin/) against its pinned SDK and runs synthetic sign-in tests. Paseo compiles the plugin at install time. | Docker |
 | `make check` | All three. | Docker |
 
 The tests replace `sbx` and `ssh` with [stand-ins](../test/stubs/), so they need no sandbox. Commands `af` runs in a sandbox find the sandbox's own `paseo`, `sleep` and `timeout` [stand-ins](../test/stubs-sandbox/) first. Tests of the GitHub token replace `uname`, `security` and `secret-tool` with [secret store stand-ins](../test/stubs-secrets/). Paseo tests use a [`paseo` stand-in](../test/stubs-paseo/paseo) or remove any `paseo` from PATH, so a real Paseo daemon is never changed. On macOS, `bats test` runs them with the system bash, jq, Git and Python 3. Real SBX behavior needs the [real-system checks](#real-system-checks).

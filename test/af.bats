@@ -905,6 +905,28 @@ paseo_pin() {
     [ "$output" = '{"codex":"signed-out"}' ]
 }
 
+@test "relayed Codex login reports a rejected callback as a definite failure" {
+    af create local ./proj --with codex
+    export AFT_RELAY_LOGIN=1
+    af login --relay proj codex <<< 'http://127.0.0.1:1455/auth/callback?error=access_denied&state=synthetic-state'
+    [ "$status" -eq 1 ]
+    [[ $output == *"Codex did not report sign-in completion"* ]] || false
+    af logins --json proj
+    [ "$output" = '{"codex":"signed-out"}' ]
+    af login --relay proj codex <<< 'http://127.0.0.1:1455/auth/callback?code=synthetic-code&state=synthetic-state'
+    [ "$status" -eq 0 ]
+}
+
+@test "relayed Codex login distinguishes a callback transport loss from a rejection" {
+    af create local ./proj --with codex
+    export AFT_RELAY_LOGIN=1
+    af login --relay proj codex <<< 'http://127.0.0.1:1455/auth/callback?code=synthetic-timeout&state=synthetic-state'
+    [ "$status" -eq 255 ]
+    [[ $output == *"Codex did not accept the browser callback"* ]] || false
+    af logins --json proj
+    [ "$output" = '{"codex":"signed-out"}' ]
+}
+
 @test "relayed Codex login ends when its browser input closes" {
     af create local ./proj --with codex
     export AFT_RELAY_LOGIN=1

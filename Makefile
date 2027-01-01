@@ -12,10 +12,10 @@ lint:
 	test/lint
 	test/doc-links
 
-# Typechecks the Paseo plugin against its pinned SDK, in a copy so node_modules stays out of the tree.
+# Checks the Paseo plugin against its pinned SDK and runs the login tests in a copy.
 typecheck:
 	docker run --rm -u "$$(id -u)" -e HOME=/tmp -v "$(CURDIR)/paseo-plugin:/src:ro" $(NODE_IMAGE) \
-		sh -c 'cp -r /src /tmp/plugin && cd /tmp/plugin && npm ci --ignore-scripts --no-fund --no-audit --no-update-notifier --loglevel=error >/dev/null && npm run --silent typecheck'
+		sh -c 'cp -r /src /tmp/plugin && cd /tmp/plugin && npm ci --ignore-scripts --no-fund --no-audit --no-update-notifier --loglevel=error >/dev/null && npm run --silent typecheck && npm test --silent'
 
 # Runs the tests under bash 3.2, then on Debian with a real Secret Service, in Docker.
 # On macOS, `bats test` also works.

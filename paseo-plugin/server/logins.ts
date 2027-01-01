@@ -8,20 +8,22 @@ import { afOptions } from "./jobs";
 const browserWait = 5 * 60_000;
 // Allow the sandbox deadline, kill grace and SSH keepalive window before abandoning the relay.
 const finishingWatchdog = 6 * 60_000 + 2_000 + 45_000;
-const providerEndpoints: Record<LoginAgent, string> = {
-  claude: "https://claude.ai/oauth/authorize",
-  codex: "https://auth.openai.com/oauth/authorize",
-};
+const claudeEndpoints = ["https://claude.ai/oauth/authorize", "https://claude.com/cai/oauth/authorize"];
+const codexEndpoint = "https://auth.openai.com/oauth/authorize";
+// The pinned Codex CLI allows this one suffix on the otherwise exact state.
+const codexStateSuffix = ".onboarding_entrypoint=life_sciences";
 
 function signInUrl(agent: LoginAgent, line: string): string | undefined {
   const match = line.match(/https:\/\/[^\s]+/);
   if (!match) return;
   try {
     const url = new URL(match[0]);
-    if (url.origin + url.pathname === providerEndpoints[agent] && !url.username && !url.password &&
-        url.searchParams.has("state")) {
-      return url.href;
-    }
+    if (url.username || url.password || !url.search) return;
+    const endpoint = url.origin + url.pathname;
+    // Claude may print an opaque query instead of a named state parameter.
+    if (agent === "claude" && claudeEndpoints.includes(endpoint)) return url.href;
+    if (agent === "codex" && endpoint === codexEndpoint &&
+        url.searchParams.getAll("state").length === 1 && url.searchParams.get("state")) return url.href;
   } catch {
     // CLI diagnostics can contain malformed URLs.
   }
@@ -33,12 +35,15 @@ function codexCallbackPort(url: string): string | undefined {
   return /^http:\/\/(?:localhost|127\.0\.0\.1):(1455|1457)\/auth\/callback$/.exec(callback ?? "")?.[1];
 }
 
-function matchesCodexCallback(response: string, port: string | undefined): boolean {
+function matchesCodexCallback(response: string, signIn: string): boolean {
   const match = /^http:\/\/(?:localhost|127\.0\.0\.1):(1455|1457)\/auth\/callback\?([A-Za-z0-9._~%&=+:-]+)$/.exec(response);
-  if (!match || match[1] !== port) return false;
+  if (!match || match[1] !== codexCallbackPort(signIn)) return false;
   const query = new URLSearchParams(match[2]);
   const hasOneValue = (name: string) => query.getAll(name).length === 1 && !!query.get(name);
-  return hasOneValue("state") &&
+  const callbackState = query.get("state");
+  const signInState = new URL(signIn).searchParams.get("state");
+  return hasOneValue("state") && !!signInState &&
+    (callbackState === signInState || callbackState === signInState + codexStateSuffix) &&
     ((hasOneValue("code") && !query.has("error")) || (hasOneValue("error") && !query.has("code")));
 }
 
@@ -115,6 +120,7 @@ export class Logins {
         if (finishing && (code === null || code >= 128)) status = "unknown";
         else if (code === 124 || code === 137) status = "expired";
         else if (code === 75) status = "busy";
+        else if (code === 127 && attempt.state.status === "starting") status = "missing";
         else if (code === 0 && finishing) status = "succeeded";
         attempt.state = { status };
       }
@@ -134,7 +140,7 @@ export class Logins {
     if (attempt.state.status !== "ready" || attempt.child.stdin.destroyed) {
       throw new Error("This sign-in is no longer waiting for a browser response.");
     }
-    if (input.agent === "codex" && !matchesCodexCallback(input.response, codexCallbackPort(attempt.state.url))) {
+    if (input.agent === "codex" && !matchesCodexCallback(input.response, attempt.state.url)) {
       throw new Error("Paste the full callback URL from this Codex sign-in.");
     }
     clearTimeout(attempt.expiry);

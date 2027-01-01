@@ -1,9 +1,11 @@
 {
   "name": "af-paseo-plugin",
   "private": true,
+  "type": "module",
   "description": "Typecheck tooling for the af Paseo plugin. Paseo supplies these modules at runtime.",
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/logins.test.mjs"
   },
   "devDependencies": {
     "@getpaseo/plugin": "0.23.2",

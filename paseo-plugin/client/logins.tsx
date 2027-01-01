@@ -48,6 +48,7 @@ function result(state: LoginState | undefined): string | undefined {
     case "succeeded": return "Signed in.";
     case "failed": return "Sign-in failed. Try again or use the host terminal.";
     case "expired": return "Sign-in expired. Check the current sign-in status before trying again.";
+    case "missing": return "Agent CLI missing. Recreate the sandbox with this agent selected.";
     case "busy": return "Sign-in is already running for this agent in the sandbox.";
     case "unknown": return "Sign-in result unknown. The agent may still finish. Check the sign-in status before trying again.";
     case "cancelled": return "Sign-in cancelled.";

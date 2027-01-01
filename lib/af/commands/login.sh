@@ -66,6 +66,14 @@ login_relay_driver() {
     local run_cli='exec 9>&-; exec "$@"'
     printf 'exec 3<&0; export BROWSER=/bin/false; timeout --kill-after=2s 360 bash -c %q af-login %s <&4 3<&- 4<&- & login_pid=$!\n' "$run_cli" "$1"
     cat <<'SH'
+# The reader signals a known rejection or an uncertain result back to this shell.
+abort_login() {
+    kill "$login_pid" 2>/dev/null || true
+    wait "$login_pid" 2>/dev/null || true
+    exit "$1"
+}
+trap 'abort_login 1' USR1
+trap 'abort_login 255' USR2 HUP INT TERM
 (
     if ! IFS= read -r -n 8193 response <&3; then
         echo "Sign-in input closed." >&2
@@ -73,12 +81,14 @@ login_relay_driver() {
         echo "Sign-in response is too long." >&2
     elif relay_response "$response"; then
         exit 0
+    elif [[ $? -eq 2 ]]; then
+        kill -USR2 "$$" 2>/dev/null
+        exit
     fi
-    kill "$login_pid" 2>/dev/null
+    kill -USR1 "$$" 2>/dev/null
 ) 9>&- &
 relay_pid=$!
 trap 'kill "$relay_pid" 2>/dev/null || true' EXIT
-trap 'kill "$login_pid" 2>/dev/null || true; wait "$login_pid" 2>/dev/null || true; exit 255' HUP INT TERM
 wait "$login_pid"
 SH
 }
