@@ -100,7 +100,7 @@ const confirmations = {
     button: "Recreate",
   },
   remove: {
-    text: "This stops its running agents and deletes everything stored only inside the sandbox. The workdir, shared, worktrees and data folders stay on this machine.",
+    text: "This stops its running agents and deletes everything stored only inside the sandbox. The workdir, shared, worktrees and data folders stay on this machine. The app keeps showing the sandbox's host and projects: afterwards remove the host on each device under Settings, the host, Remove host.",
     action: "Remove the sandbox and its Paseo host",
     button: "Remove",
   },

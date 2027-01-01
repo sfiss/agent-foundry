@@ -529,6 +529,8 @@ host_files() {
     [ "$(paseo_hosts)" = "other proj-review" ]
     [ "$(host_files)" = "$before" ]
     [[ $output == *"Kept on this machine:"*"$mounts/sandboxes/proj"* ]] || false
+    # The Paseo app keeps its own copy of the host, and only the app can remove it.
+    [[ $output == *"remove proj in the app on each device: Settings, the host, Remove host"* ]] || false
     # SBX's own message stays hidden.
     [ "$(grep -c 'Removed sandbox' <<< "$output")" -eq 1 ]
     # The kept record restores the sandbox.

@@ -163,6 +163,7 @@ af rm project-a
 | Its host on the local Paseo daemon | |
 
 - If Paseo is not running, run the same command again later to remove the host. This also clears a host left over from `sbx rm`.
+- The Paseo app keeps its own copy of the host and its projects, and fails to remove those projects with "Transport not connected". Remove the host in the app on each device: **Settings**, the host, **Remove host**. Paseo's fix is pending ([#8862](https://github.com/getpaseo/paseo/issues/8862)).
 - It refuses a sandbox of the same name that `af` did not create.
 - To delete the data too, remove `afmounts/sandboxes/<sandbox>/` by hand, and `afmounts/projects/<project>/` once no sandbox uses it.
 

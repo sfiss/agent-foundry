@@ -15,6 +15,7 @@
 - **Network:** find what Paseo contacts by itself, with `sbx policy log`. Known: its Claude Code update check can query `downloads.claude.ai`.
 - **Bundled plugins:** about 20 load at start, including `cloudflared-tunnel` and `tailscale-funnel`. Decide which to switch off.
 - **Generated names:** Paseo names agents, worktrees and branches with extra model calls. Decide whether to limit that.
+- **Stale hosts in the app:** once Paseo ships the fix for [#8862](https://github.com/getpaseo/paseo/issues/8862), drop the manual **Remove host** step from `af rm` and the docs.
 - **Daemon failures:** check whether SBX restarts the kit's daemon when it exits, and stops it cleanly on `sbx stop`.
 
 ## Agent profiles and personas

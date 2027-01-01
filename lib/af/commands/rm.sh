@@ -38,6 +38,9 @@ cmd_rm() {
         # shellcheck disable=SC2086 # One registration ID per word.
         orchestrator_unregister $ids || fail "Cannot remove $sandbox from the local Paseo daemon. Retry with: $again"
         printf 'Removed %s from the local Paseo daemon.\n' "$sandbox"
+        # The app keeps its own copy of each host, with its projects, until removed there:
+        # https://github.com/getpaseo/paseo/issues/8862
+        printf 'The Paseo app keeps showing it and its projects, which it cannot remove. To clear it, remove %s in the app on each device: Settings, the host, Remove host.\n' "$sandbox"
     fi
     if [[ -n $note ]]; then printf '%s\n' "$note"; fi
 
