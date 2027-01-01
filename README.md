@@ -33,3 +33,9 @@ Both modes use the same paths inside the sandbox and keep saved project files on
 - [Workspace architecture](docs/architecture.md) explains mounts, isolation, credentials, and session boundaries.
 - [Contributing](docs/contributing.md) describes the workflow, tests and commit messages.
 - [Backlog](docs/backlog.md) tracks open work.
+
+## License
+
+[PolyForm Noncommercial License 1.0.0](LICENSE) (`PolyForm-Noncommercial-1.0.0`). You may use, change and share AgentFoundry for any noncommercial purpose. Keep the license and the notice below with every copy.
+
+Required Notice: Copyright 2026 Sebastian Fiß (https://github.com/sfiss)
