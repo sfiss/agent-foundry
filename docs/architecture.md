@@ -255,6 +255,7 @@ Launches on a connected host do not pass the control daemon's hook. Sandbox daem
 
 - **One interface:** the plugin runs `af` and reads [`af ls --json`](usage.md#list-sandboxes-for-programs) and [`af dirs --json`](usage.md#list-project-folders-for-programs). It knows nothing about SBX and reads nothing on the host itself.
 - **Config:** `af setup paseo` records `af`'s path and a PATH, because Paseo Desktop starts with a minimal one. `af` finds its host folders through its own config, so the plugin runs it from any directory.
+- **Local folders:** the app mounts only subfolders of the projects folder. The plugin's server half checks each choice against `af dirs --json`, whatever a client sends. The `af` command line accepts any folder.
 - **Jobs:** create and remove run in the background with their output kept in memory, so a plugin reload forgets past runs but no sandboxes.
 - **Permission:** every call needs `daemon.manage`, the owner's permission.
 

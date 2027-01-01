@@ -1,29 +1,18 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
-import { expandHome, Jobs, loadConfig, readDirs, readSandboxes } from "./server/jobs";
+import { Jobs, loadConfig, readDirs, readSandboxes } from "./server/jobs";
 import {
+  createArgs,
   createSandbox,
   listDirs,
   listJobs,
   listSandboxes,
+  localFolder,
   readConfig,
   recreateSandbox,
   removeSandbox,
   watchJob,
-  type CreateInput,
+  withPaseo,
 } from "./shared/sandboxes";
-
-// Options first, then the mode and its source after --, so a source cannot pass as an option.
-function createArgs({ mode, source, name, project, branch, tools }: CreateInput): string[] {
-  const args = ["create", "--with", withPaseo(tools)];
-  if (name) args.push("--name", name);
-  if (project) args.push("--project", project);
-  if (branch && mode === "clone") args.push("--branch", branch);
-  return [...args, "--", mode, mode === "local" ? expandHome(source) : source];
-}
-
-function withPaseo(tools: string[]): string {
-  return [...tools, "paseo"].join(",");
-}
 
 export default function contribute(server: PluginServerContext) {
   // The control daemon must never start an agent on the host machine. Agents start on a sandbox's
@@ -43,7 +32,11 @@ export default function contribute(server: PluginServerContext) {
     }
   });
   server.handle(listSandboxes, () => readSandboxes(loadConfig(server.dataDir)));
-  server.handle(createSandbox, (input) => jobs.start(loadConfig(server.dataDir), createArgs(input)));
+  server.handle(createSandbox, async (input) => {
+    const config = loadConfig(server.dataDir);
+    const path = input.mode === "local" ? localFolder(await readDirs(config), input.source) : "";
+    return jobs.start(config, createArgs(input, path));
+  });
   server.handle(recreateSandbox, ({ name, tools }) =>
     jobs.start(loadConfig(server.dataDir), ["create", "--recreate", "--with", withPaseo(tools), "--", name]),
   );

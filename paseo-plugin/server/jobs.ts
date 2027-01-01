@@ -28,11 +28,6 @@ function afOptions({ path }: AfConfig) {
   return { cwd: homedir(), env: path ? { ...process.env, PATH: path } : process.env };
 }
 
-// af runs without a shell, so expand a leading ~ as a shell would.
-export function expandHome(path: string): string {
-  return path === "~" || path.startsWith("~/") ? homedir() + path.slice(1) : path;
-}
-
 // Runs an af command that prints JSON, such as af ls --json, and checks it against its schema.
 async function readJson<T>(config: AfConfig, args: string[], schema: z.ZodType<T>): Promise<T> {
   const command = `af ${args.join(" ")}`;

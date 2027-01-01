@@ -25,6 +25,8 @@ export const tools = ["claude", "codex", "vscode"] as const;
 
 const optionalName = z.string().trim().optional();
 
+// source: in local mode the name of a subfolder of the projects folder; the server accepts only
+// one that af dirs lists. In clone mode a repository URL, in empty mode a name.
 export const createInput = z.object({
   mode: z.enum(modes),
   source: z.string().trim().min(1),
@@ -34,6 +36,22 @@ export const createInput = z.object({
   tools: z.array(z.enum(tools)),
 });
 export type CreateInput = z.infer<typeof createInput>;
+
+// paseo is always added, so the sandbox registers on this daemon.
+export function withPaseo(tools: readonly string[]): string {
+  return [...tools, "paseo"].join(",");
+}
+
+// The af arguments for a create, built in one place for the command that runs and its preview.
+// Options first, then the mode and its source after --, so a source cannot pass as an option.
+// In local mode the source is the chosen folder's path.
+export function createArgs({ mode, source, name, project, branch, tools }: CreateInput, localPath: string): string[] {
+  const args = ["create", "--with", withPaseo(tools)];
+  if (name) args.push("--name", name);
+  if (project) args.push("--project", project);
+  if (branch && mode === "clone") args.push("--branch", branch);
+  return [...args, "--", mode, mode === "local" ? localPath : source];
+}
 
 export const createSandbox = defineRpc({
   name: "sandbox.create",
@@ -80,6 +98,18 @@ export const projectDirs = z.object({
   projects: z.string().nullable(),
   dirs: z.array(z.object({ name: z.string(), path: z.string(), git: z.boolean() })),
 });
+
+// Resolves a local mode choice to its folder. Accepts only a subfolder that af dirs lists, so the
+// app mounts nothing outside the projects folder, whatever a client sends.
+export function localFolder({ projects, dirs }: z.infer<typeof projectDirs>, name: string): string {
+  if (!projects) throw new Error("No projects folder is set. Run on this host: af setup --projects <dir>");
+  const dir = dirs.find((d) => d.name === name);
+  if (!dir) {
+    const names = dirs.map((d) => d.name).join(", ") || "none";
+    throw new Error(`${name} is not a folder in your projects folder ${projects}. Choose one of: ${names}.`);
+  }
+  return dir.path;
+}
 
 export const listDirs = defineRpc({
   name: "sandbox.dirs",

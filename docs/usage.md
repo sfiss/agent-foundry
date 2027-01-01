@@ -33,7 +33,7 @@ af setup
 
 It records the choice in `~/.agent-foundry/config.json`. Every other command needs it, and works from any directory. To move `afmounts` later, move its content first, then run `af setup --mounts <dir>` again.
 
-Optionally, name the folder that holds your projects. The Paseo app's create form then offers its subfolders for `local` mode:
+Name the folder that holds your projects. In `local` mode, the Paseo app mounts only its direct subfolders; the `af` command line accepts any folder:
 
 ```sh
 af setup --projects ~/src
@@ -197,7 +197,7 @@ After [`af setup paseo`](#paseo), the app reaches every sandbox created `--with 
 
 | Step | Where | How |
 |---|---|---|
-| 1. Create a sandbox | App: **Sandboxes → New**, or a terminal | Mode with its folder (typed, or chosen from your [projects folder](#host-setup)), URL or name; optional sandbox name, project and branch; tools. The app always adds `paseo`; in a terminal, pass `--with paseo`. |
+| 1. Create a sandbox | App: **Sandboxes → New**, or a terminal | Mode with a subfolder of your [projects folder](#host-setup), a URL or a name; optional sandbox name, project and branch; tools. The app always adds `paseo`; in a terminal, pass `--with paseo`. |
 | 2. Sign in to the agents | Host terminal | [`af login <sandbox> claude`](#sign-in-to-the-agents), and `codex`. Once per sandbox. |
 | 3. Work in the checkout | App: the sandbox's host, its project, **Chat** | `af` added `/home/agent/workspace/<project>` as the project. Agents start there; in `local` mode, their edits show in your folder on the host. |
 | 4. One task, one worktree | App: new workspace with **Isolation: New worktree** | Lands in `~/workspace/worktrees`, on the host in `afmounts/sandboxes/<sandbox>/worktrees/`. |
