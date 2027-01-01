@@ -4,6 +4,11 @@
 # sandbox, through provisioning, it registers the checkout with the kit's daemon. Every function
 # copes with Paseo being absent, since Paseo is optional.
 
+# Whether Paseo is installed on this host.
+orchestrator_installed() {
+    command -v paseo >/dev/null
+}
+
 # Print the local daemon's connected hosts as JSON. Returns 1 when Paseo is absent or down.
 orchestrator_hosts() {
     command -v paseo >/dev/null || return 1

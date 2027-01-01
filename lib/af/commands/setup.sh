@@ -48,6 +48,24 @@ cmd_setup() {
     printf 'Config:   %s\n' "$config_file"
     printf 'afmounts: %s\n' "$target"
     if [[ -n $projects ]]; then printf 'Projects: %s\n' "$projects"; fi
+    offer_setup_paseo
+}
+
+# With Paseo installed, ask whether to set it up too; without a terminal, only name the command.
+offer_setup_paseo() {
+    local answer=n
+    orchestrator_installed || return 0
+    if [[ -t 0 ]]; then
+        printf '\nSet up Paseo Desktop as the control daemon too? This runs af setup paseo. [Y/n]: '
+        IFS= read -r answer || answer=n
+    fi
+    case "$answer" in
+        ''|[Yy]|[Yy][Ee][Ss])
+            printf '\n'
+            cmd_setup_paseo
+            ;;
+        *) printf '\nTo use the Paseo app, run: af setup paseo\n' ;;
+    esac
 }
 
 # holds_sandboxes <afmounts directory>

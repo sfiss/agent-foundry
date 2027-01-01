@@ -28,6 +28,31 @@ af() {
     run "$AF" "$@"
 }
 
+# Run af with a terminal as its input and output, typing one line: af_tty <line> <af argument>...
+af_tty() {
+    local line=$1
+    shift
+    cd "$work" || return
+    run python3 -c '
+import os, pty, sys
+pid, fd = pty.fork()
+if pid == 0:
+    os.execv(sys.argv[2], sys.argv[2:])
+os.write(fd, sys.argv[1].encode() + b"\n")
+out = b""
+while True:
+    try:
+        data = os.read(fd, 1024)
+    except OSError:
+        break
+    if not data:
+        break
+    out += data
+sys.stdout.write(out.decode().replace("\r\n", "\n"))
+sys.exit(os.waitpid(pid, 0)[1] >> 8)
+' "$line" "$AF" "$@"
+}
+
 # commit <repository> <message>
 commit() {
     git -C "$1" -c user.email=test@example.com -c user.name=test commit -q --allow-empty -m "$2"
@@ -790,6 +815,22 @@ paseo_pin() {
     [[ $output == *"Install SBX"* ]] || false
     [ ! -e "$AFT_STATE/paseo-config.json" ]
     [ ! -e "$AFT_STATE/paseo-home" ]
+}
+
+@test "setup offers to set up Paseo when it is installed" {
+    af setup < /dev/null
+    [[ $status -eq 0 && $output != *paseo* ]] || false
+    with_paseo
+    # Without a terminal, as when a program runs it, setup only names the command.
+    af setup < /dev/null
+    [[ $status -eq 0 && $output == *"To use the Paseo app, run: af setup paseo"* ]] || false
+    [ ! -e "$AFT_STATE/paseo-plugins.json" ]
+    af_tty n setup
+    [[ $status -eq 0 && $output == *"To use the Paseo app, run: af setup paseo"* ]] || false
+    [ ! -e "$AFT_STATE/paseo-plugins.json" ]
+    af_tty '' setup
+    [[ $status -eq 0 && $output == *"af from $repo/paseo-plugin, required"* ]] || false
+    [ "$(jq -r '.[0].id' "$AFT_STATE/paseo-plugins.json")" = af ]
 }
 
 @test "setup accepts only --mounts or paseo" {

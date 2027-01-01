@@ -51,7 +51,6 @@ Until then, a Paseo terminal in the sandbox's workspace can run the login comman
 Let `af setup` also run every [host setup](usage.md#host-setup) step that `af` can own, so a new host needs one command after installing the tools.
 
 - **SBX:** mainly `sbx setup ssh`, plus checking `sbx login`.
-- **Paseo:** run [`af setup paseo`](usage.md#paseo) when `paseo` is installed, and skip it otherwise.
 - **Safe to rerun:** check everything before changing anything, as `af setup paseo` does.
 - **Open:** whether `af` installs missing tools or only names them, and how to handle the browser sign-in of `sbx login`.
 - **Other platforms:** document install steps and supported versions as hosts are tested.

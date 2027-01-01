@@ -52,7 +52,8 @@ Options:
 Commands:
   setup              Record where af keeps its host folders, in ~/.agent-foundry/config.json.
                      Proposes ~/.agent-foundry/afmounts. --projects names the folder that
-                     holds your projects, whose subfolders af dirs lists.
+                     holds your projects, whose subfolders af dirs lists. With Paseo
+                     installed, offers to run setup paseo too.
   setup paseo        Make the local Paseo daemon the control daemon: switch off its providers,
                      install the required af plugin from this checkout, and record how to run af.
   create             Create a sandbox, or reuse it when the same command runs again.
