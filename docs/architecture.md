@@ -139,6 +139,7 @@ Each agent kit owns its harness's system configuration file:
 - **Content:** only settings every sandbox needs. Personal settings belong in the data directory.
 - **Ownership:** no other kit ships these paths. Another kit adds Claude Code settings as its own file in `/etc/claude-code/managed-settings.d/`; Codex settings go in the `foundry-codex` file.
 - **Commit authors:** both files set `GIT_AUTHOR_NAME` and `GIT_AUTHOR_EMAIL` for the commands the agent runs, to `Claude Code <noreply@anthropic.com>` or `Codex <noreply@openai.com>`. One VM can run both agents, so a sandbox-wide variable cannot tell them apart. The committer stays the identity in the Git configuration. Amending or rebasing keeps the original author.
+- **Memory off:** both files turn off the agent's own memory (`autoMemoryEnabled`, Codex's `memories` feature), so shared knowledge lives in the checked-in `AGENTS.md` instead of one sandbox's data directory. Claude Code's setting is enforced; a user can turn Codex's back on in its data directory.
 
 ### Lifecycle
 

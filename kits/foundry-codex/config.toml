@@ -6,3 +6,7 @@ GIT_AUTHOR_EMAIL = "noreply@openai.com"
 # Lets sessions in the checkout or a worktree write to ~/workspace/shared and the other worktrees.
 [sandbox_workspace_write]
 writable_roots = ["/home/agent/workspace"]
+
+# Codex's memories are off by default; pin that so a new default cannot turn them on.
+[features]
+memories = false
