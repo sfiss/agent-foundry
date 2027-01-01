@@ -41,7 +41,10 @@ export function Create({ theme, open }: ViewProps) {
   const [branch, setBranch] = useState("");
   const [selected, setSelected] = useState<Tool[]>(["claude", "codex"]);
   const sourceInput = useRef<SettingsInputHandle>(null);
-  const start = useMutation({ mutationFn: create });
+  // From Create until af exits, the form is read-only, so one create runs at a time.
+  const [running, setRunning] = useState(false);
+  const start = useMutation({ mutationFn: create, onSuccess: () => setRunning(true) });
+  const locked = running || start.isPending;
 
   const projects = dirs.data?.projects;
   const typed = source.trim();
@@ -102,6 +105,7 @@ export function Create({ theme, open }: ViewProps) {
             hint={config.data?.status === "ready" ? config.data.afPath : config.data?.error ?? config.error?.message}
           />
           <SettingsSelect<Mode>
+            disabled={locked}
             label="Mode"
             hint="Where the sandbox's checkout, the workdir, comes from. Every mode has the same layout in the sandbox."
             value={mode}
@@ -113,6 +117,7 @@ export function Create({ theme, open }: ViewProps) {
           />
           {/* A new key empties the field when the mode changes, as setSource does for its value. */}
           <SettingsInput
+            disabled={locked}
             key={mode}
             ref={sourceInput}
             label={sourceField.label}
@@ -123,23 +128,27 @@ export function Create({ theme, open }: ViewProps) {
           />
           {mode === "clone" ? (
             <SettingsInput
+              disabled={locked}
               label="Branch"
               hint="Optional. The branch to clone. Defaults to the repository's default branch."
               onChangeText={setBranch}
             />
           ) : null}
           <SettingsInput
+            disabled={locked}
             label="Sandbox name"
             hint="Optional. Lowercase letters, digits and hyphens. Defaults to the project name; give another to add a second sandbox to a project."
             onChangeText={setName}
           />
           <SettingsInput
+            disabled={locked}
             label="Project"
             hint="Optional. Sandboxes with the same project share ~/workspace/shared for handoffs and plans. Defaults to the folder's, repository's or given name."
             onChangeText={setProject}
           />
           {tools.map((tool) => (
             <SettingsSwitch
+              disabled={locked}
               key={tool}
               label={`With ${tool}`}
               hint={toolHints[tool]}
@@ -156,14 +165,14 @@ export function Create({ theme, open }: ViewProps) {
             label="Create the sandbox"
             hint="Runs the command above on this host; its output appears below. The first run builds the kits, which takes a few minutes."
             error={start.error?.message}
-            actionLabel={start.isPending ? "Starting…" : "Create"}
-            disabled={start.isPending || !ready}
+            actionLabel={start.isPending ? "Starting…" : running ? "Running…" : "Create"}
+            disabled={locked || !ready}
             onPress={() => start.mutate(input)}
           />
         </SettingsCard>
       </SettingsSection>
-      {mode === "local" && projects ? <Matches projects={projects} dirs={dirs.data?.dirs ?? []} typed={typed} onChoose={choose} /> : null}
-      {start.data ? <JobOutput key={start.data.jobId} jobId={start.data.jobId} theme={theme} /> : null}
+      {mode === "local" && projects ? <Matches projects={projects} dirs={dirs.data?.dirs ?? []} typed={typed} locked={locked} onChoose={choose} /> : null}
+      {start.data ? <JobOutput key={start.data.jobId} jobId={start.data.jobId} theme={theme} onExit={() => setRunning(false)} /> : null}
     </>
   );
 }
@@ -172,11 +181,12 @@ interface MatchesProps {
   projects: string;
   dirs: { name: string; path: string; git: boolean }[];
   typed: string;
+  locked: boolean;
   onChoose(name: string): void;
 }
 
 // The projects folder's subfolders whose name contains what is typed, all of them while the field is empty.
-function Matches({ projects, dirs, typed, onChoose }: MatchesProps) {
+function Matches({ projects, dirs, typed, locked, onChoose }: MatchesProps) {
   const needle = typed.toLowerCase();
   const matches = dirs.filter((dir) => dir.name.toLowerCase().includes(needle));
 
@@ -194,6 +204,7 @@ function Matches({ projects, dirs, typed, onChoose }: MatchesProps) {
               label={dir.name}
               hint={`${dir.git ? "Git repository" : "Folder, not a Git repository"}${dir.name === typed ? ". Chosen: mounts " + dir.path : ""}`}
               actionLabel="Use"
+              disabled={locked}
               onPress={() => onChoose(dir.name)}
             />
           ))
