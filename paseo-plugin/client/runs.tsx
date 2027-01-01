@@ -1,7 +1,7 @@
 import { useRpc, useSubscription } from "@getpaseo/plugin/client";
 import { SettingsCard, SettingsRow, SettingsSection } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { listJobs, watchJob, type JobSummary } from "../shared/sandboxes";
 import type { Theme } from "./view";
@@ -53,6 +53,10 @@ export function JobOutput({ jobId, theme, onExit }: { jobId: string; theme: Them
     void queryClient.invalidateQueries({ queryKey: ["af"] });
     onExit?.();
   });
+  // A job the plugin forgot, after a reload, never reports its exit.
+  useEffect(() => {
+    if (subscription.status === "error") onExit?.();
+  }, [subscription.status]);
   const status =
     subscription.status === "error" ? subscription.error.message : result ?? (subscription.status === "live" ? "Running…" : "Connecting…");
 

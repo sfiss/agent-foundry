@@ -1,17 +1,21 @@
 # syntax=docker/sandbox-kit:3
 schemaVersion: "3"
 kind: mixin
+# The same paths in every sandbox. See docs/architecture.md#environment-management.
 args:
   project:
     required: true
-    pattern: '^[A-Za-z0-9][A-Za-z0-9._-]*$'
+    pattern: '^[a-z0-9]([a-z0-9-]*[a-z0-9])?$'
 capabilities:
   - type: com.docker.sandbox/host-mount@1
     config:
-      path: "/home/agent/workspace/${{ kit.args.project }}_workdir"
+      path: "/home/agent/workspace/${{ kit.args.project }}"
   - type: com.docker.sandbox/host-mount@1
     config:
-      path: "/home/agent/workspace/${{ kit.args.project }}_persistentdir"
+      path: "/home/agent/workspace/shared"
   - type: com.docker.sandbox/host-mount@1
     config:
-      path: "/home/agent/workspace/${{ kit.args.project }}_data"
+      path: "/home/agent/workspace/worktrees"
+  - type: com.docker.sandbox/host-mount@1
+    config:
+      path: "/home/agent/.agent-data"

@@ -62,9 +62,9 @@ Create task worktrees as in [Parallel work](../AGENTS.md#parallel-work). To revi
 git worktree add --detach "$wt/review-<task>" <branch>
 ```
 
-Write a handoff as `~/workspace/<project>_persistentdir/handoffs/<date>-<task>.md`, with the branch, commit, worktree, change, verification and review requests. The reviewing session writes its findings beside it. Delete both once the branch is merged.
+Write a handoff as `~/workspace/shared/handoffs/<date>-<task>.md`, with the branch, commit, worktree, change, verification and review requests. The reviewing session writes its findings beside it. Delete both once the branch is merged.
 
-In Collaborative mode, Git records the worktrees in the host checkout's `.git` under sandbox paths, so the host's `git worktree list` marks them prunable. Manage them in the sandbox, and do not run `git worktree prune` on the host while they are in use.
+In `local` mode, Git records the worktrees in the host checkout's `.git` under sandbox paths, so the host's `git worktree list` marks them prunable. Manage them in the sandbox, and do not run `git worktree prune` on the host while they are in use.
 
 ### Update Paseo
 
@@ -95,16 +95,16 @@ In **Settings > General > Pull Requests**, set the default message of **Allow me
 
 | Command | Checks | Requires |
 |---|---|---|
-| `make lint` | ShellCheck over the shell scripts in `bin/`, `.githooks/`, `kits/` and `test/`, Bats checks that cannot fail, and [relative links and anchors](../test/doc-links) in tracked Markdown. ShellCheck runs from a pinned image, so local runs and CI agree; without Docker it falls back to ShellCheck on PATH, whose version may report different findings. | Docker or ShellCheck, and Python 3 |
+| `make lint` | ShellCheck over the shell scripts in `bin/`, `lib/`, `.githooks/`, `kits/` and `test/`, the [boundaries between `af`'s layers](architecture.md#structure-of-af), Bats checks that cannot fail, and [relative links and anchors](../test/doc-links) in tracked Markdown. ShellCheck runs from a pinned image, so local runs and CI agree; without Docker it falls back to ShellCheck on PATH, whose version may report different findings. | Docker or ShellCheck, and Python 3 |
 | `make test` | The [`af` tests](../test/af.bats) and [link check tests](../test/doc-links.bats) under bash 3.2, the version macOS ships, then on Debian with a real Secret Service, including [its own tests](../test/secret-service.bats). | Docker |
 | `make typecheck` | The [Paseo plugin](../paseo-plugin/) against its pinned SDK. Paseo compiles the plugin itself, so this check is the only one before install. | Docker |
 | `make check` | All three. | Docker |
 
-The tests replace `sbx` and `ssh` with [stand-ins](../test/stubs/), so they need no sandbox. Tests of the GitHub token replace `uname`, `security` and `secret-tool` with [secret store stand-ins](../test/stubs-secrets/). Paseo tests use a [`paseo` stand-in](../test/stubs-paseo/paseo) or remove any `paseo` from PATH, so a real Paseo daemon is never changed. On macOS, `bats test` runs them with the system bash, jq, Git and Python 3. Real SBX behavior needs the [real-system checks](#real-system-checks).
+The tests replace `sbx` and `ssh` with [stand-ins](../test/stubs/), so they need no sandbox. Commands `af` runs in a sandbox find the sandbox's own `paseo`, `sleep` and `timeout` [stand-ins](../test/stubs-sandbox/) first. Tests of the GitHub token replace `uname`, `security` and `secret-tool` with [secret store stand-ins](../test/stubs-secrets/). Paseo tests use a [`paseo` stand-in](../test/stubs-paseo/paseo) or remove any `paseo` from PATH, so a real Paseo daemon is never changed. On macOS, `bats test` runs them with the system bash, jq, Git and Python 3. Real SBX behavior needs the [real-system checks](#real-system-checks).
 
 Confirm that each new test fails without the change it covers. In Bats tests, end each `[[ ]]`, `(( ))` or `! command` check with `|| false`. Bash 3.2 ignores the first two when they fail before the last line of a test, and every bash version ignores the third. `make lint` rejects checks that omit it. [Bats gotchas](https://bats-core.readthedocs.io/en/stable/gotchas.html)
 
-The versioned pre-commit hook runs `test/lint` when a commit changes a file under `bin/`, `.githooks/`, `kits/` or `test/`, and `test/doc-links` when it changes a Markdown file or deletes or renames any file. Enable it with the commit-message hook below.
+The versioned pre-commit hook runs `test/lint` when a commit changes a file under `bin/`, `lib/`, `.githooks/`, `kits/` or `test/`, and `test/doc-links` when it changes a Markdown file or deletes or renames any file. Enable it with the commit-message hook below.
 
 ## Real-system checks
 
@@ -112,8 +112,8 @@ These scripts cover what the stand-ins cannot. Neither runs in CI, which has no 
 
 | Script | Run | Checks |
 |---|---|---|
-| [`test/sandbox-checks`](../test/sandbox-checks) | Inside a sandbox, from the project workdir | The sandbox's own Docker engine, only the project mounts, no SSH agent or host credentials, allowed and denied endpoints, no proxy bypass, and the GitHub token's push access. Set `AF_CHECK_DENIED_REPO=<owner>/<name>` to check a repository the token must not push to. |
-| [`test/host-smoke`](../test/host-smoke) | On the host with SBX | Creates a throwaway `af-smoke-<pid>-collab` sandbox, reuses it, recreates it with agent data kept, checks the VS Code kit's prerequisite, the Paseo daemon on loopback only, and a Compose service behind a loopback-only published port, then lists it and removes it with `af rm`, keeping its data. Checks that a Delegated sandbox edits only its own clone and keeps it across `--recreate`. With a Paseo daemon on the host, it also checks that the registration is added and removed. |
+| [`test/sandbox-checks`](../test/sandbox-checks) | Inside a sandbox, from the checkout | The sandbox's own Docker engine, only the four mounts, no SSH agent or host credentials, allowed and denied endpoints, no proxy bypass, and the GitHub token's push access. Set `AF_CHECK_DENIED_REPO=<owner>/<name>` to check a repository the token must not push to. |
+| [`test/host-smoke`](../test/host-smoke) | On the host with SBX, after `af setup` | Creates a throwaway `af-smoke-<pid>` sandbox in `local` mode, reuses it, recreates it with agent data kept, and checks its mounts, the VS Code kit's prerequisite, the Paseo daemon on loopback only with the checkout as its project, and a Compose service behind a loopback-only published port, then lists it and removes it with `af rm`, keeping its folders. Checks that a `clone` sandbox clones inside the sandbox and keeps the checkout across `--recreate`, and that an `empty` sandbox in the same project shares its folder. With a Paseo daemon on the host, it also checks that the registration is added and removed. Deletes its sandboxes and folders at the end. |
 
 Run both after changing `af`, a kit, the base image, SBX or the network policy. The denied-endpoint check requests `example.com`; without a rule for it, SBX blocks it and leaves a pending approval on the host. Dismiss it with `sbx policy approval respond <id> --option dismiss`. Browser sign-in and the VS Code window stay manual.
 
@@ -124,7 +124,7 @@ Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) for n
 ```text
 feat(cli): add sandbox recreation
 fix(kit): install the complete Codex package
-docs: explain Collaborative and Delegated modes
+docs: explain the local, clone and empty modes
 ```
 
 ### Local enforcement
@@ -135,7 +135,7 @@ In a trusted AgentFoundry checkout, enable the versioned Git hooks:
 git config --local core.hooksPath .githooks
 ```
 
-Git runs the hooks before recording a commit. Configure it once per independent clone, including a Delegated checkout. Collaborative mode shares the host checkout's Git configuration. If the checkout already uses a custom hook path, integrate the [commit-msg check](../.githooks/commit-msg) there before replacing that setting.
+Git runs the hooks before recording a commit. Configure it once per independent clone, including a `clone` sandbox's checkout. `local` mode shares the host checkout's Git configuration. If the checkout already uses a custom hook path, integrate the [commit-msg check](../.githooks/commit-msg) there before replacing that setting.
 
 ### GitHub enforcement
 

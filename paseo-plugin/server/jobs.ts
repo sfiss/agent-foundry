@@ -1,13 +1,14 @@
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { readFileSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
 import type { PluginSubscriptionContext } from "@getpaseo/plugin/server";
 import { z } from "zod";
-import { afConfig, sandbox, type AfConfig, type JobEvent, type JobSummary, type Sandbox } from "../shared/sandboxes";
+import { afConfig, agentLogins, projectDirs, sandbox, type AfConfig, type JobEvent, type JobSummary } from "../shared/sandboxes";
 
-const setupHint = "Run af setup paseo from the directory where af should create af-mounts/.";
+const setupHint = "Run af setup, then af setup paseo.";
 
 // Reads the config that `af setup paseo` wrote, at every use, so a rerun takes effect at once.
 export function loadConfig(dataDir: string): AfConfig {
@@ -18,31 +19,36 @@ export function loadConfig(dataDir: string): AfConfig {
     throw new Error(`The af plugin has no valid config. ${setupHint}`);
   }
   if (!isAbsolute(config.afPath)) throw new Error(`The af path in the config is not absolute. ${setupHint}`);
-  if (!isAbsolute(config.launchDir) || !isDirectory(config.launchDir)) {
-    throw new Error(`The launch directory ${config.launchDir} does not exist. ${setupHint}`);
-  }
   return config;
 }
 
-// af runs in the launch directory with the PATH it was set up with.
-function afOptions({ launchDir, path }: AfConfig) {
-  return { cwd: launchDir, env: path ? { ...process.env, PATH: path } : process.env };
+// af finds its sandboxes from anywhere. It runs in the home folder, where relative local
+// directories start, with the PATH it was set up with.
+function afOptions({ path }: AfConfig) {
+  return { cwd: homedir(), env: path ? { ...process.env, PATH: path } : process.env };
 }
 
-export async function readSandboxes(config: AfConfig): Promise<Sandbox[]> {
+// Runs an af command that prints JSON, such as af ls --json, and checks it against its schema.
+async function readJson<T>(config: AfConfig, args: string[], schema: z.ZodType<T>): Promise<T> {
+  const command = `af ${args.join(" ")}`;
   let stdout: string;
   try {
-    ({ stdout } = await promisify(execFile)(config.afPath, ["ls", "--json"], { ...afOptions(config), timeout: 30_000 }));
+    ({ stdout } = await promisify(execFile)(config.afPath, args, { ...afOptions(config), timeout: 30_000 }));
   } catch (error) {
     const { killed, stderr, message } = error as { killed?: boolean; stderr?: string; message: string };
-    throw new Error(killed ? "af ls did not answer within 30 seconds." : stderr?.trim() || message);
+    throw new Error(killed ? `${command} did not answer within 30 seconds.` : stderr?.trim() || message);
   }
   try {
-    return z.array(sandbox).parse(JSON.parse(stdout));
+    return schema.parse(JSON.parse(stdout));
   } catch {
-    throw new Error("The plugin cannot read this af's sandbox list. Run af setup paseo again to reload the plugin.");
+    throw new Error(`The plugin cannot read the output of ${command}. Run af setup paseo again to reload the plugin.`);
   }
 }
+
+export const readSandboxes = (config: AfConfig) => readJson(config, ["ls", "--json"], z.array(sandbox));
+export const readDirs = (config: AfConfig) => readJson(config, ["dirs", "--json"], projectDirs);
+export const readAgentLogins = (config: AfConfig, name: string) =>
+  readJson(config, ["logins", "--json", name], agentLogins);
 
 interface Job extends JobSummary {
   events: JobEvent[];
@@ -136,13 +142,5 @@ export class Jobs {
       job.size -= (job.events.shift() as { text: string }).text.length;
     }
     for (const listener of job.listeners) listener(event);
-  }
-}
-
-function isDirectory(path: string): boolean {
-  try {
-    return statSync(path).isDirectory();
-  } catch {
-    return false;
   }
 }

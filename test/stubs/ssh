@@ -1,9 +1,25 @@
-#!/bin/bash
-# Stand-in for ssh into a sandbox. Runs the remote command locally, with the
-# sandbox's environment file redirected into $AFT_STATE.
-set -eu
-printf 'ssh %s\n' "${*:1:$#-1}" >> "$AFT_STATE/calls"
-command=${*: -1}
-command=${command//\/etc\/sandbox-persistent.sh/$AFT_STATE/sandbox-persistent.sh}
-touch "$AFT_STATE/sandbox-persistent.sh"
-exec bash -c "$command"
+#!/usr/bin/env python3
+"""Stand-in for ssh into a sandbox. Runs the remote command locally, with each of the sandbox's
+mount targets mapped to its host folder, its environment file redirected into $AFT_STATE, and the
+sandbox's own commands from test/stubs-sandbox first on PATH."""
+import json
+import os
+import sys
+
+state = os.environ["AFT_STATE"]
+args = sys.argv[1:]
+with open(os.path.join(state, "calls"), "a") as log:
+    log.write("ssh " + " ".join(args[:-1]) + "\n")
+host, command = args[-2], args[-1]
+sandbox = host[: -len(".sbx")]
+with open(os.path.join(state, sandbox + ".sandbox.json")) as f:
+    mounts = json.load(f)["host_mounts"]
+# Longest targets first, so /home/agent/workspace/shared wins over a shorter prefix.
+for mount in sorted(mounts, key=lambda m: -len(m["container_target"])):
+    command = command.replace(mount["container_target"], mount["host_path"])
+environment = os.path.join(state, "sandbox-persistent.sh")
+command = command.replace("/etc/sandbox-persistent.sh", environment)
+open(environment, "a").close()
+env = dict(os.environ, AFT_SANDBOX=sandbox)
+env["PATH"] = os.path.join(os.path.dirname(os.path.realpath(__file__)), "../stubs-sandbox") + ":" + env["PATH"]
+os.execvpe("bash", ["bash", "-c", command], env)

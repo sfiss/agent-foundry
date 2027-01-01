@@ -6,9 +6,9 @@ AgentFoundry runs agents and development tools in Docker SBX while keeping proje
 
 ## Project status
 
-**Working local CLI.** AgentFoundry runs on Apple silicon macOS with Docker SBX. `af` also runs on Linux, untested with real SBX. The `af` command provisions and reuses sandboxes. `--with` selects bundled kits for pinned Codex and Claude Code releases and VS Code Remote SSH, and agent logins and sessions persist on the host. Run agents in the SBX terminal, over SSH or in VS Code, with a worktree per task.
+**Working local CLI.** AgentFoundry runs on Apple silicon macOS with Docker SBX. `af` also runs on Linux, untested with real SBX. The `af` command provisions and reuses sandboxes. `--with` selects bundled kits for pinned Codex and Claude Code releases and VS Code Remote SSH, and agent logins and sessions persist on the host. Run agents in the SBX terminal, over SSH, in VS Code or through Paseo, with a worktree per task.
 
-Start with [Use cases and CLI usage](docs/usage.md#use-cases). The guide covers [host setup and PATH](docs/usage.md#host-setup), [choosing tools](docs/usage.md#choose-tools), [sign-in](docs/usage.md#sign-in-to-the-agents), [GitHub access](docs/usage.md#connect-to-github), and [sandbox recreation](docs/usage.md#resume-and-manage).
+Start with [Use cases and CLI usage](docs/usage.md#use-cases). The guide covers [host setup](docs/usage.md#host-setup), [choosing tools](docs/usage.md#choose-tools), [sign-in](docs/usage.md#sign-in-to-the-agents), [GitHub access](docs/usage.md#connect-to-github), and [sandbox recreation](docs/usage.md#resume-and-manage).
 
 ## Design principles
 
@@ -21,12 +21,13 @@ Start with [Use cases and CLI usage](docs/usage.md#use-cases). The guide covers 
 
 ## Use cases
 
-| Use case | Workflow |
+| Mode | Workflow |
 |---|---|
-| Collaborative | `af --mode collaboration <projectdir>` mounts the folder you already work in. You and the agent edit the same files. |
-| Delegated (default) | `af <projectdir>` or `af --mode delegation <projectdir>` seeds a separate working copy from the local Git checkout. Run and review the agent's work in that environment. |
+| `local` | `af create local <dir>` mounts the folder you already work in. You and the agents edit the same files; agents use a worktree per task. |
+| `clone` | `af create clone <url>` clones the repository inside the sandbox, into a folder `af` manages. |
+| `empty` | `af create empty <name>` starts without a repository, for research and planning. |
 
-Both modes use the same paths inside the sandbox and keep saved project files on the host after sandbox removal.
+Every sandbox has the same layout, and its folders stay on the host after the sandbox is removed. Sandboxes of the same project share a folder for handoffs and plans.
 
 ## Explore the design
 

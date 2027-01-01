@@ -4,6 +4,7 @@ set -eu
 cd "$(git rev-parse --show-toplevel)"
 image=koalaman/shellcheck@sha256:c9a9cafadb136460fb5a362f6d111427486be1762adb3493d80a56a53c1cc00f
 
+# Modules in lib/ are checked through bin/af, which sources them, so their shared variables resolve.
 files=$(git ls-files --cached --others --exclude-standard -- bin .githooks kits test |
     while IFS= read -r file; do
         [ -f "$file" ] || continue
@@ -20,13 +21,38 @@ if grep -nE '^ *(\[\[|\(\(|! )' test/*.bats /dev/null | grep -vE '\|\| false$|&&
     exit 1
 fi
 
+# Layers of af, see docs/architecture.md#structure-of-af. Only bin/af loads modules, and each
+# product's commands run only in its adapter, so replacing a product changes one file.
+boundaries_ok=true
+modules=$(git ls-files --cached --others --exclude-standard -- lib)
+# shellcheck disable=SC2086 # Split the file list; paths contain no spaces.
+if grep -nE '^[[:space:]]*(source|\.)[[:space:]]' $modules /dev/null; then
+    echo 'Only bin/af loads modules. Call another module through its functions instead.' >&2
+    boundaries_ok=false
+fi
+for rule in sbx:lib/af/provision/ ssh:lib/af/provision/ paseo:lib/af/orchestrate/ \
+    security:lib/af/credentials/ secret-tool:lib/af/credentials/; do
+    product=${rule%%:*}
+    adapter=${rule#*:}
+    # The product as a command word: at the start of a line, after ;, |, &, (, ! or $(, or after
+    # then, do, exec, if, while, command -v or env -u <name>. Messages and comments do not match.
+    pattern='(^|[;|&(!]|\$\(|[[:space:]](then|do|exec|if|while|-v)|env -u [A-Z_]+)[[:space:]]*'"$product"'([[:space:]]|$)'
+    # shellcheck disable=SC2086 # Split the file list; paths contain no spaces.
+    if printf '%s\n' bin/af $modules | grep -v "^$adapter" | xargs grep -nE "$pattern" /dev/null |
+        grep -vE '^[^:]+:[0-9]+:[[:space:]]*#'; then
+        echo "Only $adapter runs $product. Call its functions instead." >&2
+        boundaries_ok=false
+    fi
+done
+[ "$boundaries_ok" = true ] || exit 1
+
 # Prefer the pinned image, so local runs and CI report the same findings.
 # shellcheck disable=SC2086 # Split the file list; paths contain no spaces.
 if command -v docker >/dev/null && docker info >/dev/null 2>&1; then
-    docker run --rm -v "$PWD:/mnt:ro" -w /mnt "$image" $files
+    docker run --rm -v "$PWD:/mnt:ro" -w /mnt "$image" --external-sources --check-sourced $files
 elif command -v shellcheck >/dev/null; then
     echo "Docker is unavailable; using $(shellcheck --version | sed -n 's/^version: //p') from PATH, which may differ from CI." >&2
-    shellcheck $files
+    shellcheck --external-sources --check-sourced $files
 else
     echo 'Install ShellCheck (brew install shellcheck) or Docker to lint shell scripts.' >&2
     exit 1

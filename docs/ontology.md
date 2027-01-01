@@ -8,17 +8,18 @@ The terms AgentFoundry uses, what each one means, and how they relate. **Status*
 flowchart TD
     Machine[Host machine] -->|runs| af
     af -->|provisions| Sandbox
-    Project -->|has| PD[Project directory]
-    Project -->|has one per mode| Sandbox
+    Project -->|has one or more| Sandbox
+    Project -->|has| Shared[Shared directory]
     Trust[Trust domain] -->|bounds| Sandbox
     Sandbox -->|composed from| Kit
     Sandbox -->|mounts| Workdir
-    Sandbox -->|mounts| Persistent[Persistent directory]
+    Sandbox -->|mounts| Shared
+    Sandbox -->|mounts| Worktrees
     Sandbox -->|mounts| Data[Data directory]
     Workdir -->|holds| Repo[Repository]
     Repo -->|links| Worktree
-    Persistent -->|holds| Worktree
-    Persistent -->|holds| Handoff
+    Worktrees -->|holds| Worktree
+    Shared -->|holds| Handoff
     Data -->|holds| Login
     Data -->|holds| Session[Agent session]
     Sandbox -->|runs| Harness
@@ -27,12 +28,12 @@ flowchart TD
     Provider -->|serves| Model
     Session -->|works in| Worktree
     Session -->|works on| Task
-    Sandbox -.->|planned: runs| Daemon
+    Sandbox -->|runs| Daemon
     Daemon -.->|manages| Session
-    Client -.->|Paseo host| Control[Control daemon]
-    Control -.->|connected host| Daemon
-    Control -.->|calls| af
-    Machine -.->|planned: runs| Control
+    Client -->|Paseo host| Control[Control daemon]
+    Control -->|connected host| Daemon
+    Control -->|calls| af
+    Machine -->|runs| Control
 ```
 
 ## Environment
@@ -41,16 +42,17 @@ flowchart TD
 |---|---|---|
 | **Host machine** | The trusted workstation or server that runs `af`, SBX and the developer's tools. Never runs agents. Say "host machine" when "host" could mean a Paseo host. | Exists |
 | **`af`** | The provisioning CLI. Creates, reuses, recreates, lists and removes sandboxes, prepares their host directories and applies host-side settings such as the GitHub token. | Exists |
-| **Launch directory** | Where `af` runs. Relative project paths and `af-mounts/` resolve from it. | Exists |
-| **Project** | A body of work with one project directory, usually a Git repository. Its name comes from the directory's basename. | Exists |
-| **Project directory** | The developer's folder passed to `af`. Mounted directly in collaboration mode, cloned from in delegation mode. | Exists |
-| **Mode** | How a sandbox gets its workdir: **collaboration** (the project directory itself), **delegation** (a managed clone), **remote** (planned). Each mode has its own sandbox. | Collaboration and delegation exist |
-| **Sandbox** | One Docker SBX microVM for one project and mode, named `<project>-collab` or `<project>-delegate`. The trust and execution boundary. Also called the environment. | Exists |
-| **Kit** | A bundled SBX extension that `af` composes into a sandbox, selected with `--with`: `foundry-claude`, `foundry-codex`, `foundry-vscode`, and `foundry-mounts` always. | Exists; `foundry-paseo` planned |
-| **Workdir** | Mount holding the checkout the sandbox works on. | Exists |
-| **Persistent directory** | Mount shared by a project's sandboxes and the host machine. Holds coordination files: plans, decisions, handoffs, artifacts and task worktrees. Not versioned. | Exists |
-| **Data directory** | Mount owned by one sandbox. Holds agent logins, settings and sessions. Treated as credentials. | Exists |
-| **`af-mounts/`** | Folder in the launch directory with the host side of the persistent and data directories, the delegation workdir and `af`'s records. | Exists |
+| **Config** | `~/.agent-foundry/config.json`, written by `af setup`. Names the `afmounts` directory and, optionally, the folder holding the developer's projects. | Exists |
+| **`afmounts`** | The host folder with every project's shared directory, and each sandbox's record, data, worktrees and managed workdir. | Exists |
+| **Project** | A name that groups sandboxes, taken from the directory, the repository or the given name, or `--project`. Its sandboxes share one shared directory. | Exists |
+| **Mode** | Where a sandbox's workdir comes from: **local** (a host directory), **clone** (a Git URL, cloned inside the sandbox) or **empty**. Required. | Exists |
+| **Sandbox** | One Docker SBX microVM, named after its project or with `--name`. The trust and execution boundary. Also called the environment. | Exists |
+| **Sandbox record** | `sandbox.json` in the sandbox's `afmounts` folder: mode, source, branch, project and tools. Never mounted. | Exists |
+| **Kit** | A bundled SBX extension that `af` composes into a sandbox, selected with `--with`: `foundry-claude`, `foundry-codex`, `foundry-paseo`, `foundry-vscode`, and `foundry-mounts` always. | Exists |
+| **Workdir** | Mount at `~/workspace/<project>` holding the project's checkout. | Exists |
+| **Shared directory** | Mount at `~/workspace/shared`, shared by a project's sandboxes and the host machine. Holds coordination files: plans, decisions, handoffs and artifacts. Not versioned. | Exists |
+| **Worktrees directory** | Mount at `~/workspace/worktrees`, owned by one sandbox. Holds its task worktrees. | Exists |
+| **Data directory** | Mount at `~/.agent-data`, owned by one sandbox. Holds agent logins, settings and sessions. Treated as credentials. | Exists |
 | **Network policy** | SBX's outbound rules, enforced on the host machine. | Exists |
 | **Trust domain** | Workloads allowed to share files, processes and credentials. One sandbox never spans two. | Concept |
 
@@ -71,8 +73,8 @@ flowchart TD
 | Term | Meaning | Status |
 |---|---|---|
 | **Task** | An assignment with an objective and acceptance criteria. May span several sessions. | Concept |
-| **Worktree** | A Git worktree for one task, in `<project>_persistentdir/worktrees/<sandbox>/`. Separates concurrent edits; not a security boundary. | Exists |
-| **Handoff** | A Markdown file in `<project>_persistentdir/handoffs/` passing a task's state between sessions. Deleted once the task's branch is merged. | Exists |
+| **Worktree** | A Git worktree for one task, in `~/workspace/worktrees`. Separates concurrent edits; not a security boundary. | Exists |
+| **Handoff** | A Markdown file in `~/workspace/shared/handoffs/` passing a task's state between sessions. Deleted once the task's branch is merged. | Exists |
 | **Artifact** | Any output that outlives its session: a plan, report or patch. | Concept |
 
 ## Orchestration

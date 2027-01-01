@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""Stand-in for the Paseo CLI inside a sandbox, which test/stubs/ssh puts first on PATH. Exists only
+in sandboxes with the foundry-paseo kit, and reaches the kit's daemon only through its PASEO_HOME.
+Keeps the daemon's projects in $AFT_STATE/<sandbox>.paseo-projects.json as Paseo does: a path is
+added once, as a git or non_git project. Set AFT_SANDBOX_PASEO_DOWN to a number of status calls
+that find no daemon, as while it starts, or to "always", and AFT_SANDBOX_PASEO_ERROR to a message
+that project create fails with."""
+import json
+import os
+import subprocess
+import sys
+
+state = os.environ["AFT_STATE"]
+sandbox = os.environ["AFT_SANDBOX"]
+args = sys.argv[1:]
+with open(os.path.join(state, "calls"), "a") as log:
+    log.write("sandbox paseo " + " ".join(args) + "\n")
+with open(os.path.join(state, sandbox + ".sandbox.json")) as f:
+    if "foundry-paseo" not in json.load(f)["kits"]:
+        sys.exit(127)
+if os.environ.get("PASEO_HOME") != "/home/agent/.agent-data/paseo":
+    sys.exit("paseo stub: no daemon at PASEO_HOME %r" % os.environ.get("PASEO_HOME"))
+
+down = os.environ.get("AFT_SANDBOX_PASEO_DOWN", "0")
+polls_path = os.path.join(state, sandbox + ".paseo-polls")
+polls = int(open(polls_path).read()) if os.path.exists(polls_path) else 0
+running = down != "always" and polls >= int(down)
+if args == ["daemon", "status", "--json"]:
+    with open(polls_path, "w") as f:
+        f.write(str(polls + 1))
+    # Like Paseo, status succeeds without a daemon, and prints indented JSON.
+    print(json.dumps({"localDaemon": "running" if running else "stopped",
+                      "connectedDaemon": "reachable" if running else "unreachable"}, indent=2))
+    sys.exit()
+if not running:
+    sys.exit("paseo stub: cannot connect to the daemon")
+
+projects_path = os.path.join(state, sandbox + ".paseo-projects.json")
+projects = json.load(open(projects_path)) if os.path.exists(projects_path) else []
+if args[:2] == ["project", "create"] and len(args) == 3:
+    path = args[2]
+    if os.environ.get("AFT_SANDBOX_PASEO_ERROR"):
+        sys.exit("Error: " + os.environ["AFT_SANDBOX_PASEO_ERROR"])
+    if not os.path.isdir(path):
+        sys.exit("Directory not found: " + path)
+    if not any(p["path"] == path for p in projects):
+        git = subprocess.run(["git", "-C", path, "rev-parse", "--git-dir"], capture_output=True).returncode == 0
+        projects.append({"path": path, "kind": "git" if git else "non_git"})
+        with open(projects_path, "w") as f:
+            json.dump(projects, f)
+else:
+    sys.exit("paseo stub: unsupported command: " + " ".join(args))

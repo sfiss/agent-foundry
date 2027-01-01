@@ -25,18 +25,25 @@ own_docker_engine() {
     [[ $(docker info --format '{{.Name}}' 2>/dev/null) == "$SANDBOX_NAME" ]]
 }
 
-# Host mounts are virtiofs mounts with the source "host". Expect only the project's three.
+# Host mounts are virtiofs mounts with the source "host". Expect only af's four: the workdir,
+# shared, worktrees and agent data. See docs/architecture.md#environment-management.
 only_project_mounts() {
     local source target count=0
     while read -r source target _; do
         [[ $source == host ]] || continue
         case "$target" in
-            "$HOME"/workspace/*_workdir|"$HOME"/workspace/*_persistentdir|"$HOME"/workspace/*_data) ;;
+            "$HOME"/workspace/shared|"$HOME"/workspace/worktrees|"$HOME"/.agent-data) ;;
+            "$HOME"/workspace/?*)
+                [[ ${target#"$HOME"/workspace/} != */* ]] || {
+                    printf '      unexpected host mount: %s\n' "$target"
+                    return 1
+                }
+                ;;
             *) printf '      unexpected host mount: %s\n' "$target"; return 1 ;;
         esac
         count=$((count + 1))
     done < /proc/mounts
-    [[ $count -ge 2 && $count -le 3 ]]
+    [[ $count -eq 4 ]]
 }
 
 no_ssh_agent() {
@@ -100,7 +107,7 @@ push_denied() {
 }
 
 check "Docker serves the sandbox's own engine" own_docker_engine
-check "Only the project's workdir, persistent and data directories are mounted" only_project_mounts
+check "Only the workdir, shared, worktrees and agent data folders are mounted" only_project_mounts
 check "No SSH agent is forwarded" no_ssh_agent
 check "No host credential files are present" no_credential_files
 check "No real tokens in the environment or Git config" no_tokens_in_environment

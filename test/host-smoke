@@ -1,36 +1,45 @@
 #!/bin/bash
-# Exercise af against real SBX on the host with a throwaway project: create, reuse, recreate
-# with agent data kept, the VS Code kit, the Paseo daemon on loopback only and its registration on
-# the host's Paseo daemon, and a Compose service behind a loopback-only published port. Then
-# lists and removes it with af, checks a Delegated sandbox, and removes what it creates.
+# Exercise af against real SBX on the host, with throwaway sandboxes in the configured afmounts:
+# - local: create, reuse, recreate with agent data kept, the fixed mounts, the VS Code kit, the
+#   Paseo daemon on loopback only with the checkout as its project, its registration, a Compose
+#   service behind a loopback-only published port, then ls and rm;
+# - clone: the clone inside the sandbox, kept across --recreate;
+# - empty: an empty workdir and the project's shared folder across sandboxes.
+# Removes its sandboxes, Paseo hosts and folders at the end. Run af setup first.
 set -euo pipefail
 
 repo=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 af="$repo/bin/af"
 name="af-smoke-$$"
-sandbox="$name-collab"
+sandbox=$name
+created=()
 host_port=$((18000 + $$ % 1000))
-launch=''
+work=''
+mounts=''
 control=false
 
 step() { printf '==> %s\n' "$1"; }
 die() { printf 'FAIL  %s\n' "$1" >&2; exit 1; }
 
-# Print the host Paseo daemon's registration IDs and statuses for the sandbox.
+# Print the host Paseo daemon's registration IDs and statuses for a sandbox.
 paseo_registrations() {
     paseo host ls --json 2>/dev/null |
-        jq -r --arg label "$sandbox" '.[] | select(.label == $label) | "\(.registrationId) \(.status)"'
+        jq -r --arg label "$1" '.[] | select(.label == $label) | "\(.registrationId) \(.status)"'
 }
 
 cleanup() {
-    local id _
-    if [[ $control == true ]]; then
-        while read -r id _; do
-            paseo host rm "$id" >/dev/null 2>&1 || true
-        done < <(paseo_registrations)
-    fi
-    sbx rm --force "$sandbox" >/dev/null 2>&1 || true
-    if [[ -n $launch ]]; then rm -rf -- "$launch"; fi
+    local each id _
+    for each in ${created[@]+"${created[@]}"}; do
+        if [[ $control == true ]]; then
+            while read -r id _; do
+                paseo host rm "$id" >/dev/null 2>&1 || true
+            done < <(paseo_registrations "$each")
+        fi
+        sbx rm --force "$each" >/dev/null 2>&1 || true
+        if [[ -n $mounts ]]; then rm -rf -- "${mounts:?}/sandboxes/$each"; fi
+    done
+    if [[ -n $mounts ]]; then rm -rf -- "${mounts:?}/projects/$name"; fi
+    if [[ -n $work ]]; then rm -rf -- "$work"; fi
 }
 
 in_sandbox() {
@@ -45,6 +54,14 @@ run_af() {
     [[ $output == *"$expected"* ]] || die "af $* did not print '$expected':"$'\n'"$output"
 }
 
+# Create a sandbox and remember it for the cleanup: create <sandbox> <expected output> <af argument>...
+create() {
+    sandbox=$1
+    created+=("$1")
+    shift
+    run_af "$@"
+}
+
 # Print the TCP listeners on a host port.
 listeners() {
     if command -v lsof >/dev/null; then
@@ -55,31 +72,46 @@ listeners() {
 }
 
 command -v sbx >/dev/null || die "Install SBX first."
-if grep -Fxq -- "$sandbox" < <(sbx ls --quiet); then die "Sandbox $sandbox already exists."; fi
+command -v jq >/dev/null || die "Install jq first."
+mounts=$(jq -er .mounts "$HOME/.agent-foundry/config.json" 2>/dev/null) || die "Run af setup first."
+for each in "$name" "$name-clone" "$name-empty"; do
+    if grep -Fxq -- "$each" < <(sbx ls --quiet); then die "Sandbox $each already exists."; fi
+    [[ ! -e $mounts/sandboxes/$each ]] || die "$mounts/sandboxes/$each already exists."
+done
+[[ ! -e $mounts/projects/$name ]] || die "$mounts/projects/$name already exists."
 # Check the registration only when a Paseo daemon runs on the host, as af does.
-if command -v paseo >/dev/null && command -v jq >/dev/null && paseo host ls --json >/dev/null 2>&1; then
+if command -v paseo >/dev/null && paseo host ls --json >/dev/null 2>&1; then
     control=true
 fi
-launch=$(mktemp -d "${TMPDIR:-/tmp}/af-smoke.XXXXXX")
+clone_url=$(git -C "$repo" remote get-url origin 2>/dev/null) || clone_url=''
+work=$(mktemp -d "${TMPDIR:-/tmp}/af-smoke.XXXXXX")
 trap cleanup EXIT
-mkdir "$launch/$name"
-git -C "$launch/$name" init -q
-git -C "$launch/$name" -c user.name=af-smoke -c user.email=af-smoke@example.invalid \
+mkdir "$work/$name"
+git -C "$work/$name" init -q
+git -C "$work/$name" -c user.name=af-smoke -c user.email=af-smoke@example.invalid \
     commit -q --allow-empty -m "chore: init"
-cd "$launch"
 
-step "Create $sandbox"
-run_af 'With:       claude' --mode collaboration --with claude "$name"
+step "Create $name in local mode"
+create "$name" 'With:      claude' create local "$work/$name" --with claude
 
 step "Reuse it"
-run_af "Reusing sandbox $sandbox." --mode collaboration "$name"
+run_af "Reusing sandbox $sandbox." create local "$work/$name"
+
+step "Check the mounts: the local directory, shared, worktrees and agent data"
+in_sandbox "echo from-sandbox > ~/workspace/$name/af-smoke-edit && echo shared > ~/workspace/shared/af-smoke-note \
+    && mkdir ~/workspace/worktrees/af-smoke && test -d ~/.agent-data/claude" ||
+    die "A mount is missing or not writable."
+[[ $(<"$work/$name/af-smoke-edit") == from-sandbox ]] || die "The local directory does not show the sandbox's edit."
+[[ $(<"$mounts/projects/$name/shared/af-smoke-note") == shared ]] || die "The shared folder is not the project's."
+[[ -d $mounts/sandboxes/$name/worktrees/af-smoke ]] || die "The worktrees folder is not the sandbox's."
 
 step "Write a marker to the agent data directory"
 # shellcheck disable=SC2016 # Expanded in the sandbox.
 in_sandbox '. /etc/sandbox-persistent.sh && echo kept > "$CLAUDE_CONFIG_DIR/af-smoke-marker"'
+[[ -f $mounts/sandboxes/$name/data/claude/af-smoke-marker ]] || die "The agent data is not in the data folder."
 
 step "Recreate it with another selection"
-run_af 'With:       claude,paseo,vscode' --mode collaboration --recreate --with claude,paseo,vscode "$name"
+run_af 'With:      claude,paseo,vscode' create local "$work/$name" --recreate --with claude,paseo,vscode
 # shellcheck disable=SC2016 # Expanded in the sandbox.
 [[ $(in_sandbox '. /etc/sandbox-persistent.sh && cat "$CLAUDE_CONFIG_DIR/af-smoke-marker"') == kept ]] ||
     die "The agent data marker did not survive --recreate."
@@ -87,7 +119,7 @@ run_af 'With:       claude,paseo,vscode' --mode collaboration --recreate --with 
 step "Check the VS Code kit's prerequisite"
 in_sandbox 'test -s /etc/ld.so.cache' || die "/etc/ld.so.cache is missing, so VS Code Server would fail its check."
 
-step "Check that the Paseo daemon listens on loopback only"
+step "Check that the Paseo daemon listens on loopback only and keeps its home in agent data"
 # The daemon starts in the background at boot.
 for _ in $(seq 60); do
     bound=$(in_sandbox 'ss -ltnH "sport = :6767"') || die "ss failed in the sandbox."
@@ -98,6 +130,14 @@ done
 while read -r line; do
     [[ $line == *" 127.0.0.1:6767 "* ]] || die "The Paseo daemon does not listen on loopback only:"$'\n'"$bound"
 done <<< "$bound"
+[[ -n $(ls -A "$mounts/sandboxes/$name/data/paseo") ]] || die "The Paseo daemon keeps nothing in the data folder."
+
+step "Check that af added the checkout as a project on the sandbox's daemon"
+[[ $output == *"Added /home/agent/workspace/$name as a project on the sandbox's Paseo daemon."* ]] ||
+    die "af did not add the project:"$'\n'"$output"
+in_sandbox '. /etc/sandbox-persistent.sh && paseo project ls --json' |
+    jq -e --arg path "/home/agent/workspace/$name" 'any(.[]; .path == $path and .kind == "git")' >/dev/null ||
+    die "The sandbox's Paseo daemon has no Git project at /home/agent/workspace/$name."
 
 if [[ $control == true ]]; then
     step "Check that the host's Paseo daemon reaches it"
@@ -108,11 +148,11 @@ if [[ $control == true ]]; then
     [[ ${host_version%.*} == "${kit_version%.*}" ]] ||
         die "The host runs Paseo $host_version, but the kit has $kit_version."
     for _ in $(seq 30); do
-        [[ $(paseo_registrations) == *" online" ]] && break
+        [[ $(paseo_registrations "$sandbox") == *" online" ]] && break
         sleep 2
     done
-    [[ $(paseo_registrations) == *" online" ]] ||
-        die "The host's Paseo daemon does not show $sandbox online:"$'\n'"$(paseo_registrations)"
+    [[ $(paseo_registrations "$sandbox") == *" online" ]] ||
+        die "The host's Paseo daemon does not show $sandbox online:"$'\n'"$(paseo_registrations "$sandbox")"
 else
     printf 'SKIP  No Paseo daemon on the host, so the registration is not checked.\n'
 fi
@@ -136,28 +176,36 @@ done
 [[ ${reached:-false} == true ]] || die "The published port did not reach the Compose service."
 sbx port unpublish "$sandbox" "$host_port:8080" >/dev/null
 
-step "List it, remove it and check that its data stays"
-run_af "\"name\": \"$sandbox\"" ls --json
-[[ $(jq -r '.[0].status' <<< "$output") == running ]] || die "af ls does not show it running:"$'\n'"$output"
+step "List it, remove it and check that its folders stay"
+listed() { "$af" ls --json | jq -r --arg name "$sandbox" '.[] | select(.name == $name) | .status'; }
+[[ $(listed) == running ]] || die "af ls does not show $sandbox running."
 sbx stop "$sandbox" >/dev/null
-run_af '"status": "stopped"' ls --json
-run_af "Removed sandbox $sandbox." rm --mode collaboration "$name"
+[[ $(listed) == stopped ]] || die "af ls does not show $sandbox stopped."
+run_af "Removed sandbox $sandbox." rm "$sandbox"
 if grep -Fxq -- "$sandbox" < <(sbx ls --quiet); then die "$sandbox still exists after af rm."; fi
-[[ $control == false || -z $(paseo_registrations) ]] || die "The host's Paseo daemon still has $sandbox."
-[[ $(<"$launch/af-mounts/${sandbox}_data/.claude/af-smoke-marker") == kept ]] || die "af rm changed the agent data."
-[[ $("$af" ls --json) == '[]' ]] || die "af ls still lists a removed sandbox."
+[[ $control == false || -z $(paseo_registrations "$sandbox") ]] || die "The host's Paseo daemon still has $sandbox."
+[[ $(<"$mounts/sandboxes/$name/data/claude/af-smoke-marker") == kept ]] || die "af rm changed the agent data."
+[[ -z $(listed) ]] || die "af ls still lists a removed sandbox."
 
-step "Create a Delegated sandbox and check that it edits only its own clone"
-sandbox="$name-delegate"
-clone="$launch/af-mounts/${name}_workdir"
-run_af 'With:       claude' --with claude "$name"
-in_sandbox "cd ~/workspace/${name}_workdir && git log -1 --format=%s | grep -qx 'chore: init' && echo kept > af-smoke-edit" ||
-    die "The Delegated workdir does not hold the project's commit, or is not writable."
-[[ $(<"$clone/af-smoke-edit") == kept && ! -e $launch/$name/af-smoke-edit ]] ||
-    die "The edit is not in the managed clone only."
-run_af 'With:       claude' --recreate "$name"
-[[ $(in_sandbox "cat ~/workspace/${name}_workdir/af-smoke-edit") == kept ]] || die "The edit did not survive --recreate."
-run_af "Removed sandbox $sandbox." rm "$name"
-[[ -e $clone/af-smoke-edit ]] || die "af rm changed the managed clone."
+if [[ $clone_url == https://github.com/* ]]; then
+    step "Create $name-clone in clone mode from $clone_url"
+    create "$name-clone" "Project:   $name" create clone "$clone_url" --project "$name" --name "$name-clone"
+    clone="$mounts/sandboxes/$name-clone/workdir"
+    [[ -d $clone/.git ]] || die "The clone is missing from $clone."
+    in_sandbox "cd ~/workspace/$name && git status --short >/dev/null && echo kept > af-smoke-edit" ||
+        die "The cloned workdir is not a writable checkout in the sandbox."
+    [[ $(<"$clone/af-smoke-edit") == kept ]] || die "The sandbox's edit is not in its workdir on the host."
+    run_af 'With:      none' create --recreate "$name-clone"
+    [[ $(in_sandbox "cat ~/workspace/$name/af-smoke-edit") == kept ]] || die "The edit did not survive --recreate."
+    run_af "Removed sandbox $sandbox." rm "$sandbox"
+else
+    printf 'SKIP  This checkout has no public GitHub origin, so clone mode is not checked.\n'
+fi
+
+step "Create $name-empty in empty mode in the same project"
+create "$name-empty" "Project:   $name, shared with: $name" create empty "$name" --name "$name-empty"
+in_sandbox "test -z \"\$(ls -A ~/workspace/$name)\" && test \"\$(cat ~/workspace/shared/af-smoke-note)\" = shared" ||
+    die "The workdir is not empty, or the project's shared folder is not shared."
+run_af "Removed sandbox $sandbox." rm "$sandbox"
 
 printf '\nAll host checks passed.\n'

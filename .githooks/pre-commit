@@ -1,7 +1,7 @@
 #!/bin/sh
 # Lint shell scripts and check Markdown links when a commit changes them.
 set -eu
-if [ -n "$(git diff --cached --name-only --diff-filter=ACMR -- bin .githooks kits test)" ]; then
+if [ -n "$(git diff --cached --name-only --diff-filter=ACMR -- bin lib .githooks kits test)" ]; then
     test/lint
 fi
 # Deleting or renaming any file can break a link to it.
