@@ -224,7 +224,7 @@ Open **Sandboxes**, select a running sandbox and choose **Sign in** or **Sign in
 - **Claude Code:** paste the authorization code from the browser into Paseo and select **Submit**.
 - **Codex:** when the browser reaches the local callback and shows a connection error, copy the full URL from its address bar into Paseo and select **Submit**.
 
-Paseo shows the result and refreshes the agent’s status. If Paseo disconnects while the browser is open, return to **Agent sign-in** and select the same agent to resume. Start a new attempt if it expires. The sandbox CLI saves the login in its usual data folder.
+Cancel before submitting the browser response. After submitting, Paseo waits for the CLI and refreshes the agent’s status. An app sign-in and a host-terminal sign-in for the same sandbox and agent cannot run together. If Paseo disconnects while the browser is open, return to **Agent sign-in** and select the same agent to resume. Start a new attempt if it expires. The sandbox CLI saves the login in its usual data folder.
 
 ## Run project services
 

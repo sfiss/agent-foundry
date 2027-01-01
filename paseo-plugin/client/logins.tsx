@@ -74,6 +74,7 @@ export function LoginFlow({ attempt, theme, onClose }: { attempt: LoginAttempt; 
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string>();
   const isCodex = agent === "codex";
+  const canClose = !!detail || !!login.error || sending || state?.status === "finishing";
   const send = async () => {
     if (state?.status !== "ready" || sending) return;
     setSending(true);
@@ -117,8 +118,8 @@ export function LoginFlow({ attempt, theme, onClose }: { attempt: LoginAttempt; 
           <SettingsRow label={sending || state?.status === "finishing" ? "Finishing sign-in…" : "Waiting for the agent…"}
             error={login.error?.message} />
         )}
-        <SettingsAction label={detail ? "Close sign-in" : "Cancel sign-in"} actionLabel={detail ? "Close" : "Cancel"}
-          disabled={cancel.isPending} error={cancel.error?.message} onPress={() => detail ? onClose() : cancel.mutate(attempt)} />
+        <SettingsAction label={canClose ? "Close sign-in" : "Cancel sign-in"} actionLabel={canClose ? "Close" : "Cancel"}
+          disabled={cancel.isPending} error={cancel.error?.message} onPress={() => canClose ? onClose() : cancel.mutate(attempt)} />
       </SettingsCard>
     </SettingsSection>
   );

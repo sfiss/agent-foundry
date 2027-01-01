@@ -31,6 +31,15 @@ function codexCallbackPort(url: string): string | undefined {
   return /^http:\/\/(?:localhost|127\.0\.0\.1):(1455|1457)\/auth\/callback$/.exec(callback ?? "")?.[1];
 }
 
+function matchesCodexCallback(response: string, port: string | undefined): boolean {
+  const match = /^http:\/\/(?:localhost|127\.0\.0\.1):(1455|1457)\/auth\/callback\?([A-Za-z0-9._~%&=+:-]+)$/.exec(response);
+  if (!match || match[1] !== port) return false;
+  const query = new URLSearchParams(match[2]);
+  const hasOneValue = (name: string) => query.getAll(name).length === 1 && !!query.get(name);
+  return hasOneValue("state") &&
+    ((hasOneValue("code") && !query.has("error")) || (hasOneValue("error") && !query.has("code")));
+}
+
 // Keep only a partial line while looking for the provider URL. Never replay the CLI transcript.
 function watchOutput(stream: Readable, agent: LoginAgent, found: (url: string) => void) {
   let partial = "";
@@ -99,7 +108,7 @@ export class Logins {
       clearTimeout(attempt.killTimer);
       attempt.closed = true;
       if (["starting", "ready", "finishing"].includes(attempt.state.status)) {
-        const status = code === 124 ? "expired" : code === 0 && attempt.state.status === "finishing"
+        const status = code === 124 || code === 137 ? "expired" : code === 0 && attempt.state.status === "finishing"
           ? "succeeded" : "failed";
         attempt.state = { status };
       }
@@ -119,12 +128,8 @@ export class Logins {
     if (attempt.state.status !== "ready" || attempt.child.stdin.destroyed) {
       throw new Error("This sign-in is no longer waiting for a browser response.");
     }
-    if (input.agent === "codex") {
-      const port = codexCallbackPort(attempt.state.url);
-      const callback = /^http:\/\/(?:localhost|127\.0\.0\.1):(1455|1457)\/auth\/callback\?[A-Za-z0-9._~%&=+:-]+$/.exec(input.response);
-      if (!port || callback?.[1] !== port) {
-        throw new Error("Paste the full callback URL from this Codex sign-in.");
-      }
+    if (input.agent === "codex" && !matchesCodexCallback(input.response, codexCallbackPort(attempt.state.url))) {
+      throw new Error("Paste the full callback URL from this Codex sign-in.");
     }
     attempt.state = { status: "finishing" };
     await new Promise<void>((resolve, reject) => {
@@ -137,7 +142,11 @@ export class Logins {
   }
 
   cancel(input: LoginAttempt, accountId: string) {
-    this.end(this.lookup(input, accountId), "cancelled");
+    const attempt = this.lookup(input, accountId);
+    if (attempt.state.status === "finishing") {
+      throw new Error("The agent is already finishing sign-in.");
+    }
+    this.end(attempt, "cancelled");
     return {};
   }
 

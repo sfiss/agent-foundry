@@ -75,6 +75,10 @@ The kit pins an exact version. The plugin accepts it and later patch releases, s
 3. Start the new version's daemon with the plugin. Check that it still refuses an agent launch with the providers off, and with one switched on.
 4. Run `test/host-smoke`. Existing sandboxes keep their version until `--recreate`.
 
+### Update an agent CLI
+
+When updating the Codex or Claude Code kit, check its [Paseo sign-in flow](usage.md#sign-in-from-paseo). Use a disposable sandbox for browser verification and record the result in the pull request.
+
 ### Ruleset for `main`
 
 In the repository's **Settings > Rules > Rulesets**, add a branch ruleset that targets the default branch, with enforcement active and no bypass list:

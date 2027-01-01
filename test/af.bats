@@ -916,6 +916,49 @@ paseo_pin() {
     [ "$output" = '{"codex":"signed-out"}' ]
 }
 
+@test "terminal sign-in cannot replace an app sign-in already waiting in the same sandbox" {
+    af create local ./proj --with claude
+    printf '%s\n' claude > "$AFT_STATE/proj.logins"
+    export AFT_RELAY_LOGIN=1 AFT_LOGIN_TEST_TIMEOUT=5
+    cd "$work"
+    run python3 - "$AF" <<'PYTEST'
+import subprocess
+import sys
+
+af = sys.argv[1]
+with subprocess.Popen([af, "login", "--relay", "proj", "claude"],
+                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as relay:
+    try:
+        assert relay.stdout.readline().startswith("https://claude.ai/oauth/authorize?")
+        terminal = subprocess.run([af, "login", "proj", "claude"],
+                                  input="", capture_output=True, text=True, timeout=5)
+        assert terminal.returncode != 0
+        assert "Sign-in is already running" in terminal.stderr, terminal.stderr
+        assert "https://claude.ai/oauth/authorize?" not in terminal.stdout
+    finally:
+        relay.communicate(timeout=6)
+    assert relay.returncode != 0
+    status = subprocess.check_output([af, "logins", "--json", "proj"], text=True)
+    assert '"claude":"signed-in"' in status
+    retry = subprocess.run([af, "login", "--relay", "proj", "claude"],
+                           input="synthetic-code#synthetic-state\n", text=True, timeout=5)
+    assert retry.returncode == 0
+PYTEST
+    [ "$status" -eq 0 ]
+    af logins --json proj
+    [ "$output" = '{"claude":"signed-in"}' ]
+}
+
+@test "relayed login rejects a browser response longer than its input limit" {
+    af create local ./proj --with claude
+    export AFT_RELAY_LOGIN=1
+    af login --relay proj claude <<< "$(python3 -c 'print("x" * 8193)')"
+    [ "$status" -ne 0 ]
+    [[ $output == *"Sign-in response is too long"* ]] || false
+    af logins --json proj
+    [ "$output" = '{"claude":"signed-out"}' ]
+}
+
 @test "relayed login leaves a stopped sandbox stopped" {
     af create local ./proj --with claude
     jq '.status = "stopped"' "$AFT_STATE/proj.sandbox.json" > "$BATS_TEST_TMPDIR/s.json"
