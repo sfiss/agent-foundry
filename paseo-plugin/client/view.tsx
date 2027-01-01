@@ -28,7 +28,7 @@ export const paseoLabels: Record<Sandbox["paseo"], string> = {
   unknown: "Unknown",
 };
 
-const loginLabels = { "signed-in": "signed in", "signed-out": "signed out", unknown: "status unknown" } as const;
+export const loginLabels = { "signed-in": "signed in", "signed-out": "signed out", unknown: "status unknown" } as const;
 
 // Asks only a running sandbox, since connecting would start a stopped one, and less often than the
 // list, since each check connects to the sandbox.
