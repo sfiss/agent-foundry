@@ -73,7 +73,9 @@ abort_login() {
     exit "$1"
 }
 trap 'abort_login 1' USR1
-trap 'abort_login 255' USR2 HUP INT TERM
+# A callback transport error can leave the native exchange in progress.
+trap 'wait "$login_pid" 2>/dev/null || true; exit 255' USR2
+trap 'abort_login 255' HUP INT TERM
 (
     if ! IFS= read -r -n 8193 response <&3; then
         echo "Sign-in input closed." >&2

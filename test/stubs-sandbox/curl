@@ -17,6 +17,7 @@ case "$config" in
         exit 0
         ;;
     'url = "'"$origin"'/auth/callback?code=synthetic-timeout&state=synthetic-state"')
+        touch "$AFT_STATE/codex-exchanging"
         exit 28
         ;;
     *) exit 22 ;;

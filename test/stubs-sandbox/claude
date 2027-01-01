@@ -19,6 +19,11 @@ if [ "${AFT_RELAY_LOGIN:-}" = 1 ]; then
             [ "${CODEX_HOME:-}" = /home/agent/.agent-data/codex ] || exit 1
             printf 'https://auth.openai.com/oauth/authorize?state=synthetic-state&redirect_uri=http%%3A%%2F%%2F127.0.0.1%%3A%s%%2Fauth%%2Fcallback\n' "${AFT_CODEX_PORT:-1455}"
             while [ ! -f "$AFT_STATE/codex-complete" ]; do
+                if [ -f "$AFT_STATE/codex-exchanging" ]; then
+                    # The callback client gave up, but the simulated provider exchange can finish.
+                    command -p sleep 0.2
+                    break
+                fi
                 command -p sleep 0.02
             done
             echo codex > "$AFT_STATE/$AFT_SANDBOX.logins"

@@ -917,14 +917,14 @@ paseo_pin() {
     [ "$status" -eq 0 ]
 }
 
-@test "relayed Codex login distinguishes a callback transport loss from a rejection" {
+@test "relayed Codex login lets the CLI finish after a callback transport loss" {
     af create local ./proj --with codex
     export AFT_RELAY_LOGIN=1
     af login --relay proj codex <<< 'http://127.0.0.1:1455/auth/callback?code=synthetic-timeout&state=synthetic-state'
     [ "$status" -eq 255 ]
     [[ $output == *"Codex did not accept the browser callback"* ]] || false
     af logins --json proj
-    [ "$output" = '{"codex":"signed-out"}' ]
+    [ "$output" = '{"codex":"signed-in"}' ]
 }
 
 @test "relayed Codex login ends when its browser input closes" {
