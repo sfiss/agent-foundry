@@ -18,12 +18,6 @@ import { BackRow, useConfig, type ViewProps } from "./view";
 type Mode = (typeof modes)[number];
 type Tool = (typeof tools)[number];
 
-const modeOptions: { label: string; value: Mode }[] = [
-  { label: "local: mount one of your projects", value: "local" },
-  { label: "clone: clone a repository inside the sandbox", value: "clone" },
-  { label: "empty: start without a repository", value: "empty" },
-];
-
 const toolHints: Record<Tool, string> = {
   claude: "Claude Code CLI. Sign in afterwards on this host with: af login <sandbox> claude",
   codex: "Codex CLI. Sign in afterwards on this host with: af login <sandbox> codex",
@@ -111,7 +105,7 @@ export function Create({ theme, open }: ViewProps) {
             label="Mode"
             hint="Where the sandbox's checkout, the workdir, comes from. Every mode has the same layout in the sandbox."
             value={mode}
-            options={modeOptions}
+            options={modes.map((m) => ({ label: m, value: m }))}
             onValueChange={(next) => {
               setMode(next);
               setSource("");
