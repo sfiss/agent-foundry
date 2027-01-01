@@ -882,7 +882,7 @@ paseo_pin() {
     [[ $output != *"synthetic-code"* ]] || false
     af logins --json proj
     [ "$output" = '{"codex":"signed-in"}' ]
-    ! grep -q 'ssh .* -L ' "$AFT_STATE/calls" || false
+    grep -qx 'ssh -a -T -o BatchMode=yes -o ClearAllForwardings=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=2 proj.sbx' "$AFT_STATE/calls"
 }
 
 @test "relayed Codex login accepts the CLI's fallback loopback port" {
@@ -932,7 +932,7 @@ with subprocess.Popen([af, "login", "--relay", "proj", "claude"],
         assert relay.stdout.readline().startswith("https://claude.ai/oauth/authorize?")
         terminal = subprocess.run([af, "login", "proj", "claude"],
                                   input="", capture_output=True, text=True, timeout=5)
-        assert terminal.returncode != 0
+        assert terminal.returncode == 75, terminal.returncode
         assert "Sign-in is already running" in terminal.stderr, terminal.stderr
         assert "https://claude.ai/oauth/authorize?" not in terminal.stdout
     finally:

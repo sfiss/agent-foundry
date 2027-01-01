@@ -5,7 +5,9 @@ import type { LoginAgent, LoginAttempt, LoginState, LoginTarget } from "../share
 import type { AfConfig } from "../shared/sandboxes";
 import { afOptions } from "./jobs";
 
-const deadline = 5 * 60_000;
+const browserWait = 5 * 60_000;
+// Allow the sandbox deadline, kill grace and SSH keepalive window before abandoning the relay.
+const finishingWatchdog = 6 * 60_000 + 2_000 + 45_000;
 const providerEndpoints: Record<LoginAgent, string> = {
   claude: "https://claude.ai/oauth/authorize",
   codex: "https://auth.openai.com/oauth/authorize",
@@ -102,18 +104,22 @@ export class Logins {
     watchOutput(child.stderr, target.agent, found);
     child.stdin.on("error", () => {});
     child.on("error", () => {});
-    attempt.expiry = setTimeout(() => this.end(attempt, "expired"), deadline).unref();
+    attempt.expiry = setTimeout(() => this.end(attempt, "expired"), browserWait).unref();
     child.once("close", (code) => {
       clearTimeout(attempt.expiry);
       clearTimeout(attempt.killTimer);
       attempt.closed = true;
       if (["starting", "ready", "finishing"].includes(attempt.state.status)) {
-        const status = code === 124 || code === 137 ? "expired" : code === 0 && attempt.state.status === "finishing"
-          ? "succeeded" : "failed";
+        const finishing = attempt.state.status === "finishing";
+        let status: LoginState["status"] = "failed";
+        if (finishing && (code === null || code >= 128)) status = "unknown";
+        else if (code === 124 || code === 137) status = "expired";
+        else if (code === 75) status = "busy";
+        else if (code === 0 && finishing) status = "succeeded";
         attempt.state = { status };
       }
       if (this.attempts.get(key) === attempt) {
-        attempt.expiry = setTimeout(() => this.attempts.delete(key), deadline).unref();
+        attempt.expiry = setTimeout(() => this.attempts.delete(key), browserWait).unref();
       }
     });
     return { ...target, id: attempt.id };
@@ -131,7 +137,9 @@ export class Logins {
     if (input.agent === "codex" && !matchesCodexCallback(input.response, codexCallbackPort(attempt.state.url))) {
       throw new Error("Paste the full callback URL from this Codex sign-in.");
     }
+    clearTimeout(attempt.expiry);
     attempt.state = { status: "finishing" };
+    attempt.expiry = setTimeout(() => this.end(attempt, "unknown"), finishingWatchdog).unref();
     await new Promise<void>((resolve, reject) => {
       attempt.child.stdin.write(input.response + "\n", (error) => {
         if (error) reject(new Error("Could not send the browser response."));
@@ -153,7 +161,8 @@ export class Logins {
   stop() {
     for (const attempt of this.attempts.values()) {
       clearTimeout(attempt.expiry);
-      this.end(attempt, "cancelled");
+      if (attempt.state.status === "finishing") attempt.child.stdin.end();
+      else this.end(attempt, "cancelled");
     }
     this.attempts.clear();
   }
@@ -166,7 +175,7 @@ export class Logins {
     return attempt;
   }
 
-  private end(attempt: Attempt, status: "cancelled" | "expired") {
+  private end(attempt: Attempt, status: "cancelled" | "expired" | "unknown") {
     if (attempt.closed || attempt.killTimer) return;
     attempt.state = { status };
     attempt.child.stdin.end();

@@ -15,7 +15,7 @@ export type LoginAttempt = z.infer<typeof attempt>;
 
 const loginState = z.union([
   z.object({ status: z.literal("ready"), url: z.string() }),
-  z.object({ status: z.enum(["starting", "finishing", "succeeded", "failed", "expired", "cancelled"]) }),
+  z.object({ status: z.enum(["starting", "finishing", "succeeded", "failed", "expired", "cancelled", "busy", "unknown"]) }),
 ]);
 export type LoginState = z.infer<typeof loginState>;
 
