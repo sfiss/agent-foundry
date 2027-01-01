@@ -6,6 +6,31 @@
 agent=$(basename "$0")
 kits=$(jq -r '.kits[]' "$AFT_STATE/$AFT_SANDBOX.sandbox.json")
 printf '%s\n' "$kits" | grep -qx "foundry-$agent" || exit 127
+if [ "${AFT_RELAY_LOGIN:-}" = 1 ]; then
+    case "$agent $*" in
+        "claude auth login")
+            [ "${CLAUDE_CONFIG_DIR:-}" = /home/agent/.agent-data/claude ] || exit 1
+            printf '%s\n' 'https://claude.ai/oauth/authorize?synthetic-opaque-token'
+            IFS= read -r code && [ "$code" = 'synthetic-code#synthetic-state' ] || exit 1
+            echo claude > "$AFT_STATE/$AFT_SANDBOX.logins"
+            exit 0
+            ;;
+        "codex login")
+            [ "${CODEX_HOME:-}" = /home/agent/.agent-data/codex ] || exit 1
+            printf 'https://auth.openai.com/oauth/authorize?state=synthetic-state&redirect_uri=http%%3A%%2F%%2F127.0.0.1%%3A%s%%2Fauth%%2Fcallback\n' "${AFT_CODEX_PORT:-1455}"
+            while [ ! -f "$AFT_STATE/codex-complete" ]; do
+                if [ -f "$AFT_STATE/codex-exchanging" ]; then
+                    # The callback client gave up, but the simulated provider exchange can finish.
+                    command -p sleep 0.2
+                    break
+                fi
+                command -p sleep 0.02
+            done
+            echo codex > "$AFT_STATE/$AFT_SANDBOX.logins"
+            exit 0
+            ;;
+    esac
+fi
 case "$agent $*" in
     "claude auth status") home=${CLAUDE_CONFIG_DIR:-} ;;
     "codex login status") home=${CODEX_HOME:-} ;;
@@ -13,5 +38,11 @@ case "$agent $*" in
 esac
 [ "$home" = "/home/agent/.agent-data/$agent" ] &&
     grep -qx "$agent" "$AFT_STATE/$AFT_SANDBOX.logins" 2>/dev/null && exit 0
-echo "Not logged in"
+if [ "${AFT_LOGIN_STATUS_ERROR:-}" = 1 ]; then
+    echo "Error checking login status" >&2
+elif [ "$agent" = claude ]; then
+    printf '%s\n' '{"loggedIn":false,"authMethod":"none"}'
+else
+    echo "Not logged in" >&2
+fi
 exit 1

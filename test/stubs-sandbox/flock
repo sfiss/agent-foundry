@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+"""Lock a sandbox login descriptor or supervise a command with its lock held."""
+import fcntl
+import subprocess
+import sys
+
+def lock(file):
+    fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+args = sys.argv[1:]
+if len(args) == 2:
+    try:
+        lock(int(args[1]))
+    except BlockingIOError:
+        sys.exit(1)
+else:
+    with open(args[4], "a") as file:
+        try:
+            lock(file)
+        except BlockingIOError:
+            sys.exit(int(args[2]))
+        sys.exit(subprocess.run(args[5:]).returncode)

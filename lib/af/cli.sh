@@ -16,6 +16,7 @@ with_given=false
 recreate=false
 sandbox_arg=''       # create --recreate, rm, login, logins
 login_agent=''
+login_relay=false
 token_arg=''         # github-token: a sandbox or a repository URL
 
 usage() {
@@ -29,7 +30,7 @@ Usage: af setup [--mounts <dir>] [--projects <dir>]
        af ls --json
        af dirs --json
        af rm <sandbox>
-       af login <sandbox> <agent>
+       af login [--relay] <sandbox> <agent>
        af logins --json <sandbox>
        af github-token <sandbox | repository URL>
 
@@ -62,6 +63,7 @@ Commands:
   rm                 Remove a sandbox and its host on the local Paseo daemon, without a prompt.
                      Keeps its folders and record, so the same create brings it back.
   login              Run an agent's browser login in the sandbox: $(join_or "${agents[@]}").
+                     With --relay, read the browser response on stdin for a running sandbox.
   logins --json      Show whether each agent in a running sandbox is signed in, for programs.
   github-token       Store a GitHub token for a repository in this host's secret store.
                      create points the sandbox's GitHub secret at it.
@@ -245,6 +247,7 @@ parse_args() {
             command_name=rm sandbox_arg=$1
             ;;
         login)
+            if [[ ${1:-} == --relay ]]; then login_relay=true; shift; fi
             parse_plain login 2 "a sandbox name and an agent: $(join_or "${agents[@]}")" "$@"
             is_one_of "$2" "${agents[@]}" || fail "Unknown agent for login: $2. Use $(join_or "${agents[@]}")."
             command_name=login sandbox_arg=$1 login_agent=$2
@@ -261,7 +264,7 @@ parse_args() {
         *) usage_fail "Unknown command: $name." ;;
     esac
     readonly command_name opt_mounts opt_projects mode source_arg opt_name opt_project opt_branch \
-        requested_tools with_given recreate sandbox_arg login_agent token_arg
+        requested_tools with_given recreate sandbox_arg login_agent login_relay token_arg
 }
 
 check_jq() {

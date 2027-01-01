@@ -114,7 +114,7 @@ af login project-a codex
 
 Open the printed URL in a browser on the host. For Claude Code, paste the code back into the terminal. For Codex, keep the terminal open until the browser finishes, which uses local port `1455`.
 
-Then run `claude` or `codex` in the checkout. Logins survive `--recreate`. The Paseo app shows each running sandbox's logins, from [`af logins --json`](#check-logins-for-programs).
+Then run `claude` or `codex` in the checkout. Logins survive `--recreate`. The [Paseo app](#sign-in-from-paseo) can also sign in and shows each running sandbox’s status.
 
 ## Connect to GitHub
 
@@ -203,7 +203,7 @@ After [`af setup paseo`](#paseo), the app reaches every sandbox created `--with 
 | Step | Where | How |
 |---|---|---|
 | 1. Create a sandbox | App: **Sandboxes → New**, or a terminal | Mode with a subfolder of your [projects folder](#host-setup), a URL or a name; optional sandbox name, project and branch; tools. The app always adds `paseo`; in a terminal, pass `--with paseo`. |
-| 2. Sign in to the agents | Host terminal | [`af login <sandbox> claude`](#sign-in-to-the-agents), and `codex`. Once per sandbox. |
+| 2. Sign in to the agents | App or host terminal | [Sign in from Paseo](#sign-in-from-paseo) or use [`af login`](#sign-in-to-the-agents). |
 | 3. Work in the checkout | App: the sandbox's host, its project, **Chat** | `af` added `/home/agent/workspace/<project>` as the project. Agents start there; in `local` mode, their edits show in your folder on the host. |
 | 4. One task, one worktree | App: new workspace with **Isolation: New worktree** | Lands in `~/workspace/worktrees`, on the host in `afmounts/sandboxes/<sandbox>/worktrees/`. |
 | 5. Hand off and review | App: a second workspace, or a sandbox with `--name` and the same project | Agents write handoffs to `~/workspace/shared/handoffs/`, which the project's sandboxes and the host see. A reviewer works in its own worktree. |
@@ -216,6 +216,17 @@ Limits:
 - The host's own Paseo host offers no agents.
 - Quitting Paseo Desktop can interrupt a create or remove; run it again.
 - Sandboxes cannot reach each other, so work moves between them only through a project's shared folder, or a handoff the host copies.
+
+### Sign in from Paseo
+
+Open **Sandboxes**, select a running sandbox and choose **Sign in** for a signed-out agent under **Agent sign-in**. Signed-in agents show their status. Open the provider link.
+
+- **Claude Code:** paste the authorization code from the browser into Paseo and select **Submit**.
+- **Codex:** use a browser on a device with nothing listening on ports 1455 or 1457. When the browser reaches the local callback and shows a connection error, copy the full URL from its address bar into Paseo and select **Submit**.
+
+You have up to five minutes to submit the browser response and can cancel while Paseo is waiting. If Paseo disconnects while the browser is open, return to **Agent sign-in** and select the same agent to resume. After submitting, Paseo waits for the CLI and refreshes the agent’s status. If it reports **Sign-in result unknown**, the CLI may still finish. Check the current sign-in status before retrying.
+
+You can also use `af login <sandbox> <agent>` on the execution host. Codex clears its existing login when terminal sign-in starts, so cancelling a replacement can leave Codex signed out. Sign-ins started with `af` and Paseo share a lock for each agent and sandbox. The CLI saves the login in its usual data folder.
 
 ## Run project services
 

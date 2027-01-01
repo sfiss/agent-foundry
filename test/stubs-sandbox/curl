@@ -1,0 +1,24 @@
+#!/bin/sh
+# Native Codex completes only after a successful callback and the local completion request.
+[ "${AFT_RELAY_LOGIN:-}" = 1 ] || exit 1
+IFS= read -r config || exit 1
+origin="http://127.0.0.1:${AFT_CODEX_PORT:-1455}"
+case "$config" in
+    'url = "'"$origin"'/auth/callback?code=synthetic-code&state=synthetic-state"')
+        touch "$AFT_STATE/codex-callback"
+        printf '%s' "$origin/success?codex_streamlined_login=true"
+        ;;
+    'url = "'"$origin"'/success"')
+        [ -f "$AFT_STATE/codex-callback" ] || exit 1
+        touch "$AFT_STATE/codex-complete"
+        ;;
+    'url = "'"$origin"'/auth/callback?error=access_denied&state=synthetic-state"')
+        # Codex sends a 200 HTML error page with no redirect for a provider rejection.
+        exit 0
+        ;;
+    'url = "'"$origin"'/auth/callback?code=synthetic-timeout&state=synthetic-state"')
+        touch "$AFT_STATE/codex-exchanging"
+        exit 28
+        ;;
+    *) exit 22 ;;
+esac

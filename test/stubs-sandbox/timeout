@@ -1,10 +1,22 @@
 #!/usr/bin/env python3
-"""Stand-in for timeout inside a sandbox: allows one second instead of the given limit, so a test of
-a daemon that never starts ends quickly. Exits 124 on timeout, as timeout does."""
+"""Stand-in for GNU timeout inside a sandbox, with a shorter deadline for tests."""
+import os
+import signal
 import subprocess
 import sys
 
+args = sys.argv[1:]
+if args[0].startswith("--kill-after="):
+    args = args[1:]
+child = subprocess.Popen(args[1:])
+
+def stop(_signum, _frame):
+    child.terminate()
+
+signal.signal(signal.SIGTERM, stop)
 try:
-    sys.exit(subprocess.run(sys.argv[2:], timeout=1).returncode)
+    sys.exit(child.wait(timeout=float(os.environ.get("AFT_LOGIN_TEST_TIMEOUT", "1"))))
 except subprocess.TimeoutExpired:
+    child.kill()
+    child.wait()
     sys.exit(124)

@@ -14,6 +14,8 @@
 - **Bundled plugins:** about 20 load at start, including `cloudflared-tunnel` and `tailscale-funnel`. Decide which to switch off.
 - **Generated names:** Paseo names agents, worktrees and branches with extra model calls. Decide whether to limit that.
 - **Stale hosts in the app:** once Paseo ships the fix for [#8862](https://github.com/getpaseo/paseo/issues/8862), drop the manual **Remove host** step from `af rm` and the docs.
+- **Sign-in on real SBX:** check second-device resume, invalid or denied browser responses, terminal/app lock contention, SSH interruption, and control-daemon restart or plugin reload. [PR #18 walkthrough](https://github.com/sfiss/agent-foundry/pull/18)
+- **Sign-in RPC checks:** automate account separation, reconnect, duplicate starts, cancellation and the result after SSH drops during a submitted exchange in an isolated Paseo daemon.
 - **Daemon failures:** check whether SBX restarts the kit's daemon when it exits, and stops it cleanly on `sbx stop`.
 
 ## Agent profiles and personas
@@ -34,17 +36,6 @@ Let a phone or browser reach the [control daemon](architecture.md#orchestration)
 
 - How does the device authenticate, and what may it do there? Creating and removing sandboxes needs the owner's `daemon.manage` permission today.
 - Which client to use in the long term? Paseo Desktop is client and control daemon in one; a client isolated from the host machine may be safer.
-
-## Agent logins in the plugin
-
-Renew a sandbox's agent logins in the Paseo plugin, not only with `af login` on the host. The plugin already shows them, from `af logins --json`. The login stays with each agent's CLI in the sandbox; the plugin only relays the browser step, as T3 Code does ([Codex](https://raw.githubusercontent.com/pingdotgg/t3code/main/docs/user/providers-codex.md), [Claude](https://raw.githubusercontent.com/pingdotgg/t3code/main/docs/user/providers-claude.md)). Paseo itself only reports login status (`paseo provider diagnostic <provider>`) and names the command to run.
-
-| Step | Approach |
-|---|---|
-| Codex | `codex login` waits for a redirect to `localhost:1455` in the sandbox, which a phone cannot reach. The user pastes the full redirect URL into the plugin, which requests it inside the sandbox. `codex login --device-auth` is not an option: device code sign-in is not enabled for the account. |
-| Claude | `claude auth login` prints a URL and reads the code from claude.ai on stdin. Needs an input field that feeds the running job. |
-
-Until then, a Paseo terminal in the sandbox's workspace can run the login commands, also from a phone.
 
 ## Full host setup
 

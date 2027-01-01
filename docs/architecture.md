@@ -40,7 +40,7 @@ flowchart TB
 ### Host policy
 
 - SBX enforces outbound network rules on the host. The tested configuration denies unmatched destinations and allows common model, Git and package services. Inspect the active rules with `sbx policy ls <sandbox> --wide`. [SBX outbound access](https://docs.docker.com/sandboxes/network-access/)
-- Initial provider sign-in happens in the VM through `af login` and SSH. Logins are stored in the sandbox's host data directory, so treat it as holding credentials. The login helpers omit the host SSH agent and bind the Codex browser callback to loopback. Use project-scoped credentials when available.
+- Provider sign-in happens in the VM through `af login` and SSH, from a terminal or the Paseo plugin. Logins are stored in the sandbox's host data directory, so treat it as holding credentials. The login helpers omit the host SSH agent and bind the Codex browser callback to loopback. Use project-scoped credentials when available.
 - GitHub access uses a repository-scoped token in the host's secret store. SBX reads it through a host command and injects it into GitHub requests, so it never enters the VM. See [Connect to GitHub](usage.md#connect-to-github).
 - Keep master keys, deployment credentials, backups and audit records outside the sandbox.
 - Mount only the sandbox's [four folders](#sandbox-layout). A writable mount gives sandbox processes read and write access to its contents, including ignored and untracked files. Keep unrelated files and host credentials outside these directories. Never mount the host Docker socket.
@@ -257,7 +257,10 @@ Launches on a connected host do not pass the control daemon's hook. Sandbox daem
 - **Config:** `af setup paseo` records `af`'s path and a PATH, because Paseo Desktop starts with a minimal one. `af` finds its host folders through its own config, so the plugin runs it from any directory.
 - **Local folders:** the app mounts only subfolders of the projects folder. The plugin's server half checks each choice against `af dirs --json`, whatever a client sends. The `af` command line accepts any folder.
 - **Jobs:** create and remove run in the background with their output kept in memory, so a plugin reload forgets past runs but no sandboxes.
+- **Agent sign-in:** the details screen runs `af login --relay`. The owner submits the browser response over the Paseo connection. The plugin passes it on stdin and keeps it out of Runs. The sandbox CLI owns OAuth and credential storage. Codex callback requests stay on sandbox loopback.
 - **Permission:** every call needs `daemon.manage`, the owner's permission.
+
+The app uses the Codex browser callback because device-code sign-in can be disabled for the account. The relay starts only when the CLI reports it is signed out. Codex clears its existing login before showing the browser link.
 
 ### Decisions and risks
 
