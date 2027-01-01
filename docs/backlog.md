@@ -36,6 +36,18 @@ Let a phone or browser reach the [control daemon](architecture.md#orchestration)
 - How does the device authenticate, and what may it do there? Creating and removing sandboxes needs the owner's `daemon.manage` permission today.
 - Which client to use in the long term? Paseo Desktop is client and control daemon in one; a client isolated from the host machine may be safer.
 
+## Agent logins in the plugin
+
+Show and renew a sandbox's agent logins in the Paseo plugin, not only with `af login` on the host. The login stays with each agent's CLI in the sandbox; the plugin only relays the browser step, as T3 Code does ([Codex](https://raw.githubusercontent.com/pingdotgg/t3code/main/docs/user/providers-codex.md), [Claude](https://raw.githubusercontent.com/pingdotgg/t3code/main/docs/user/providers-claude.md)). Paseo itself only reports login status (`paseo provider diagnostic <provider>`) and names the command to run.
+
+| Step | Approach |
+|---|---|
+| Status | A Logins row on the detail page, from `claude auth status --json` and `codex login status` in the sandbox. |
+| Codex | `codex login` waits for a redirect to `localhost:1455` in the sandbox, which a phone cannot reach. The user pastes the full redirect URL into the plugin, which requests it inside the sandbox. `codex login --device-auth` is not an option: device code sign-in is not enabled for the account. |
+| Claude | `claude auth login` prints a URL and reads the code from claude.ai on stdin. Needs an input field that feeds the running job. |
+
+Until then, a Paseo terminal in the sandbox's workspace can run the login commands, also from a phone.
+
 ## Full host setup
 
 Let `af setup` also run every [host setup](usage.md#host-setup) step that `af` can own, so a new host needs one command after installing the tools.
