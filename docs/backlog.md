@@ -6,8 +6,6 @@
 - **Commit authors:** Codex commits from VS Code and through Paseo name Codex as author.
 - **VS Code extensions:** both write logins and sessions to the data directory, and they survive `--recreate`.
 - **Clean rebuild:** from a fresh clone, follow only the [usage guide](usage.md) to a working sandbox, and fix the steps it misses.
-- **Data mount target:** SBX mounts `~/.agent-data`, outside `~/workspace`. If it refuses, move the target to `~/workspace/.agent-data`.
-- **Workspace access:** Claude Code and Codex in the checkout or a worktree write to `~/workspace/shared` without a prompt, through the kits' `additionalDirectories` and `writable_roots`.
 - **Moved sessions:** after [moving a sandbox over](usage.md#move-existing-sandboxes-over), Claude Code resumes the renamed sessions, and `codex resume --all` resumes old Codex sessions from the new checkout.
 
 ## Paseo hardening
