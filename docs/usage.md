@@ -41,7 +41,7 @@ af setup --projects ~/src
 
 ### Paseo
 
-Install the version the [kit](../kits/foundry-paseo/package.json) pins or a later patch release. With Paseo Desktop open, run:
+Install the version the [kit](../kits/foundry-paseo/package.json) pins or a later patch release, and open Paseo Desktop before `af setup`. When `paseo` is installed, `af setup` asks whether to set it up too. Without a terminal, it only names the command. To run this step alone:
 
 ```sh
 af setup paseo
