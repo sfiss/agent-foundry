@@ -938,9 +938,29 @@ paseo_pin() {
     [ "$output" = '{"codex":"signed-out"}' ]
 }
 
+@test "relayed sign-in refuses to renew either agent with an existing login" {
+    af create local ./proj --with claude,codex
+    printf '%s\n' claude codex > "$AFT_STATE/proj.logins"
+    export AFT_RELAY_LOGIN=1
+    for agent in claude codex; do
+        af login --relay proj "$agent" </dev/null
+        [ "$status" -eq 76 ]
+        [[ $output != *"/oauth/authorize"* ]] || false
+    done
+    af logins --json proj
+    [ "$output" = '{"claude":"signed-in","codex":"signed-in"}' ]
+}
+
+@test "relayed sign-in refuses to start when the CLI cannot read its login status" {
+    af create local ./proj --with codex
+    export AFT_RELAY_LOGIN=1 AFT_LOGIN_STATUS_ERROR=1
+    af login --relay proj codex </dev/null
+    [ "$status" -eq 1 ]
+    [[ $output == *"Could not verify"* && $output != *"/oauth/authorize"* ]] || false
+}
+
 @test "terminal sign-in cannot replace an app sign-in already waiting in the same sandbox" {
     af create local ./proj --with claude
-    printf '%s\n' claude > "$AFT_STATE/proj.logins"
     export AFT_RELAY_LOGIN=1 AFT_LOGIN_TEST_TIMEOUT=5
     cd "$work"
     run python3 - "$AF" <<'PYTEST'
@@ -961,7 +981,7 @@ with subprocess.Popen([af, "login", "--relay", "proj", "claude"],
         relay.communicate(timeout=6)
     assert relay.returncode != 0
     status = subprocess.check_output([af, "logins", "--json", "proj"], text=True)
-    assert '"claude":"signed-in"' in status
+    assert '"claude":"signed-out"' in status
     retry = subprocess.run([af, "login", "--relay", "proj", "claude"],
                            input="synthetic-code#synthetic-state\n", text=True, timeout=5)
     assert retry.returncode == 0

@@ -24,6 +24,7 @@ $(login_lock_path "$login_agent")"
     if $login_relay; then
         script="$script
 $(login_relay_lock)
+$(login_relay_status_check "$login_agent")
 $("tool_${login_agent}_relay")
 $(login_relay_driver "$login_command")"
         provision_relay "$sandbox_arg" "$script"
@@ -53,6 +54,28 @@ exec 9>"$login_lock" || exit 1
 if ! flock -n 9; then
     echo "Sign-in is already running for this agent in this sandbox." >&2
     exit 75
+fi
+SH
+}
+
+# Check under the same lock as the login. A status exit code of 1 can also mean a CLI error,
+# so require the provider's explicit signed-out response before starting a relay.
+login_relay_status_check() {
+    local agent=$1
+    # shellcheck disable=SC2016 # Expanded inside the sandbox.
+    printf 'login_status=$(timeout 20 %s 2>&1)\n' "$("tool_${agent}_login_status")"
+    cat <<'SH'
+case $? in
+    0) echo "This agent is already signed in." >&2; exit 76 ;;
+    1) ;;
+    *) echo "Could not verify that this agent is signed out." >&2; exit 1 ;;
+esac
+SH
+    # shellcheck disable=SC2016 # Expanded inside the sandbox.
+    printf 'if ! %s <<< "$login_status" >/dev/null 2>&1; then\n' "$("tool_${agent}_signed_out_check")"
+    cat <<'SH'
+    echo "Could not verify that this agent is signed out." >&2
+    exit 1
 fi
 SH
 }

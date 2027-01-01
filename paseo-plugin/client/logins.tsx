@@ -23,6 +23,9 @@ export function LoginActions({ sandbox, disabled, onStart }: {
       <SettingsCard>
         {installed.map((agent) => {
           const status = logins.data?.[agent];
+          if (sandbox.status === "running" && status === "signed-in") {
+            return <SettingsRow key={agent} label={agentLabels[agent]} hint={loginLabels[status]} />;
+          }
           const starting = start.isPending && start.variables.agent === agent;
           return (
             <SettingsAction
@@ -32,8 +35,8 @@ export function LoginActions({ sandbox, disabled, onStart }: {
                 : logins.error ? "Could not check sign-in status"
                 : status ? loginLabels[status] : "Checking…"}
               error={start.error && start.variables?.agent === agent ? start.error.message : undefined}
-              actionLabel={starting ? "Opening…" : status === "signed-in" ? "Sign in again" : "Sign in"}
-              disabled={disabled || start.isPending || sandbox.status !== "running"}
+              actionLabel={starting ? "Opening…" : "Sign in"}
+              disabled={disabled || start.isPending || sandbox.status !== "running" || status !== "signed-out"}
               onPress={() => start.mutate({ name: sandbox.name, agent })}
             />
           );
@@ -48,6 +51,7 @@ function result(state: LoginState | undefined): string | undefined {
     case "succeeded": return "Signed in.";
     case "failed": return "Sign-in failed. Try again or use the host terminal.";
     case "expired": return "Sign-in expired. Check the current sign-in status before trying again.";
+    case "already-signed-in": return "This agent is already signed in.";
     case "missing": return "Agent CLI missing. Recreate the sandbox with this agent selected.";
     case "busy": return "Sign-in is already running for this agent in the sandbox.";
     case "unknown": return "Sign-in result unknown. The agent may still finish. Check the sign-in status before trying again.";
@@ -97,7 +101,7 @@ export function LoginFlow({ attempt, theme, onClose }: { attempt: LoginAttempt; 
     <SettingsSection title={`Sign in to ${agentLabels[agent]}`}>
       <SettingsCard>
         {detail ? (
-          <SettingsRow label={detail} hint={state?.status === "succeeded" ? undefined : `Host terminal · af login ${name} ${agent}`} />
+          <SettingsRow label={detail} hint={state?.status === "succeeded" || state?.status === "already-signed-in" ? undefined : `Host terminal · af login ${name} ${agent}`} />
         ) : state?.status === "ready" && !sending ? (
           <>
             <SettingsRow label="Open the provider in your browser">

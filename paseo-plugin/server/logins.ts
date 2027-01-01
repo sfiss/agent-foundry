@@ -120,6 +120,7 @@ export class Logins {
         if (finishing && (code === null || code >= 128)) status = "unknown";
         else if (code === 124 || code === 137) status = "expired";
         else if (code === 75) status = "busy";
+        else if (code === 76) status = "already-signed-in";
         else if (code === 127 && attempt.state.status === "starting") status = "missing";
         else if (code === 0 && finishing) status = "succeeded";
         attempt.state = { status };

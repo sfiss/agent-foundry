@@ -219,14 +219,14 @@ Limits:
 
 ### Sign in from Paseo
 
-Open **Sandboxes**, select a running sandbox and choose **Sign in** or **Sign in again** under **Agent sign-in**. Open the provider link.
+Open **Sandboxes**, select a running sandbox and choose **Sign in** for a signed-out agent under **Agent sign-in**. Signed-in agents show their status. Open the provider link.
 
 - **Claude Code:** paste the authorization code from the browser into Paseo and select **Submit**.
 - **Codex:** use a browser on a device with nothing listening on ports 1455 or 1457. When the browser reaches the local callback and shows a connection error, copy the full URL from its address bar into Paseo and select **Submit**.
 
 You have up to five minutes to submit the browser response and can cancel while Paseo is waiting. If Paseo disconnects while the browser is open, return to **Agent sign-in** and select the same agent to resume. After submitting, Paseo waits for the CLI and refreshes the agent’s status. If it reports **Sign-in result unknown**, the CLI may still finish. Check the current sign-in status before retrying.
 
-You can also use `af login <sandbox> <agent>` on the execution host. Sign-ins started with `af` and Paseo share a lock for each agent and sandbox. The CLI saves the login in its usual data folder.
+You can also use `af login <sandbox> <agent>` on the execution host. Codex clears its existing login when terminal sign-in starts, so cancelling a replacement can leave Codex signed out. Sign-ins started with `af` and Paseo share a lock for each agent and sandbox. The CLI saves the login in its usual data folder.
 
 ## Run project services
 

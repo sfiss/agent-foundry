@@ -38,5 +38,11 @@ case "$agent $*" in
 esac
 [ "$home" = "/home/agent/.agent-data/$agent" ] &&
     grep -qx "$agent" "$AFT_STATE/$AFT_SANDBOX.logins" 2>/dev/null && exit 0
-echo "Not logged in"
+if [ "${AFT_LOGIN_STATUS_ERROR:-}" = 1 ]; then
+    echo "Error checking login status" >&2
+elif [ "$agent" = claude ]; then
+    printf '%s\n' '{"loggedIn":false,"authMethod":"none"}'
+else
+    echo "Not logged in" >&2
+fi
 exit 1

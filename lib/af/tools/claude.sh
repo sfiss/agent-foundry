@@ -14,6 +14,7 @@ tool_claude_login_port() { printf ''; }
 # Succeeds when signed in, fails with 1 when not.
 tool_claude_login_status() { printf 'claude auth status'; }
 
+tool_claude_signed_out_check() { printf '%s' "jq -e '.loggedIn == false'"; }
 tool_claude_login_hint() {
     printf 'Paste the browser'"'"'s authorization code here when Claude Code asks for it.'
 }
