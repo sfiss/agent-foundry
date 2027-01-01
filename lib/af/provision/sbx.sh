@@ -58,6 +58,12 @@ provision_list() {
         fail "Cannot read the sandbox list. This SBX version may use a different format. Review it with: sbx ls --json"
 }
 
+# Print a sandbox's status from provision_list: running, stopped, unknown or missing.
+# provision_status <sandbox>
+provision_status() {
+    jq -r --arg name "$1" 'map(select(.name == $name))[0].status // "missing"' <<< "$(provision_list)"
+}
+
 # Remove a sandbox. Prints SBX's messages only on failure: provision_remove <sandbox>
 provision_remove() {
     local removal

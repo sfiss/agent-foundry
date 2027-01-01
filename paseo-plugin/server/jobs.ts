@@ -6,7 +6,7 @@ import { isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
 import type { PluginSubscriptionContext } from "@getpaseo/plugin/server";
 import { z } from "zod";
-import { afConfig, projectDirs, sandbox, type AfConfig, type JobEvent, type JobSummary } from "../shared/sandboxes";
+import { afConfig, agentLogins, projectDirs, sandbox, type AfConfig, type JobEvent, type JobSummary } from "../shared/sandboxes";
 
 const setupHint = "Run af setup, then af setup paseo.";
 
@@ -47,6 +47,8 @@ async function readJson<T>(config: AfConfig, args: string[], schema: z.ZodType<T
 
 export const readSandboxes = (config: AfConfig) => readJson(config, ["ls", "--json"], z.array(sandbox));
 export const readDirs = (config: AfConfig) => readJson(config, ["dirs", "--json"], projectDirs);
+export const readAgentLogins = (config: AfConfig, name: string) =>
+  readJson(config, ["logins", "--json", name], agentLogins);
 
 interface Job extends JobSummary {
   events: JobEvent[];

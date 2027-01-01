@@ -819,6 +819,36 @@ paseo_pin() {
     [[ $status -eq 1 && $output == *"Create it again with: af create --recreate proj"* ]] || false
 }
 
+@test "logins reports whether each agent in a running sandbox is signed in" {
+    af create local ./proj --with claude,codex,vscode
+    echo claude > "$AFT_STATE/proj.logins"
+    af logins --json proj
+    [ "$status" -eq 0 ]
+    [ "$output" = '{"claude":"signed-in","codex":"signed-out"}' ]
+    # An agent missing from the sandbox, as when its kit failed to install.
+    jq '.kits -= ["foundry-codex"]' "$AFT_STATE/proj.sandbox.json" > "$BATS_TEST_TMPDIR/s.json"
+    mv "$BATS_TEST_TMPDIR/s.json" "$AFT_STATE/proj.sandbox.json"
+    af logins --json proj
+    [ "$output" = '{"claude":"signed-in","codex":"unknown"}' ]
+    af create empty other --with vscode
+    af logins --json other
+    [[ $status -eq 0 && $output == '{}' ]] || false
+}
+
+@test "logins leaves a stopped sandbox stopped" {
+    af logins --json proj
+    [[ $status -eq 1 && $output == *"There is no sandbox named proj."* ]] || false
+    af create local ./proj --with claude
+    jq '.status = "stopped"' "$AFT_STATE/proj.sandbox.json" > "$BATS_TEST_TMPDIR/s.json"
+    mv "$BATS_TEST_TMPDIR/s.json" "$AFT_STATE/proj.sandbox.json"
+    : > "$AFT_STATE/calls"
+    af logins --json proj
+    [[ $status -eq 1 && $output == *"Sandbox proj is not running."* ]] || false
+    ! grep -q '^ssh' "$AFT_STATE/calls" || false
+    af logins proj
+    [[ $status -eq 1 && $output == *"logins requires --json and a sandbox name"* ]] || false
+}
+
 @test "a missing jq is reported first" {
     # Provide only what af needs to reach the check.
     mkdir "$BATS_TEST_TMPDIR/tools"

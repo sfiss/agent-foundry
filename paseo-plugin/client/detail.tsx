@@ -5,14 +5,7 @@ import { useState } from "react";
 import { Text } from "react-native";
 import { recreateSandbox, removeSandbox, tools, type Sandbox } from "../shared/sandboxes";
 import { JobOutput } from "./runs";
-import { BackRow, statusLabels, useSandboxes, type ViewProps } from "./view";
-
-const paseoLabels: Record<Sandbox["paseo"], string> = {
-  online: "Connected",
-  offline: "Saved, not connected",
-  none: "Not a host of this daemon",
-  unknown: "Unknown",
-};
+import { BackRow, loginsLabel, paseoLabels, statusLabels, useLogins, useSandboxes, type ViewProps } from "./view";
 
 export function Detail({ name, theme, open }: ViewProps & { name: string }) {
   const sandboxes = useSandboxes();
@@ -64,12 +57,14 @@ function githubLabel({ name, github }: Sandbox): string {
 
 function Info({ sandbox }: { sandbox: Sandbox }) {
   const { name, status, project, mode, source, tools, created, paseo, folders, connect } = sandbox;
+  const logins = useLogins(sandbox);
   const rows: [string, string][] = [
     ["Status", statusLabels[status]],
     ["Project", project],
     ["Mode", mode],
     ["Source", source ?? "—"],
     ["Tools", tools.join(", ") || "None"],
+    ["Logins", loginsLabel(sandbox, logins)],
     ["Created", created ? new Date(created).toLocaleString() : "—"],
     ["Paseo", paseoLabels[paseo]],
     ["GitHub", githubLabel(sandbox)],

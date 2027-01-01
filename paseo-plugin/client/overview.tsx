@@ -1,6 +1,7 @@
 import { SettingsAction, SettingsCard, SettingsRow, SettingsSection } from "@getpaseo/plugin/client/ui";
 import { Runs } from "./runs";
-import { statusLabels, useConfig, useSandboxes, type ViewProps } from "./view";
+import type { Sandbox } from "../shared/sandboxes";
+import { loginsLabel, paseoLabels, statusLabels, useConfig, useLogins, useSandboxes, type ViewProps } from "./view";
 
 export function Overview({ theme, open }: ViewProps) {
   const config = useConfig();
@@ -20,15 +21,7 @@ export function Overview({ theme, open }: ViewProps) {
           ) : sandboxes.data.length === 0 ? (
             <SettingsRow label="No sandboxes yet." />
           ) : (
-            sandboxes.data.map(({ name, project, status }) => (
-              <SettingsAction
-                key={name}
-                label={name}
-                hint={`${statusLabels[status]} · ${project}`}
-                actionLabel="Details"
-                onPress={() => open({ view: "detail", sandbox: name })}
-              />
-            ))
+            sandboxes.data.map((sandbox) => <SandboxRow key={sandbox.name} sandbox={sandbox} open={open} />)
           )}
         </SettingsCard>
       </SettingsSection>
@@ -40,4 +33,14 @@ export function Overview({ theme, open }: ViewProps) {
       <Runs theme={theme} />
     </>
   );
+}
+
+function SandboxRow({ sandbox, open }: Pick<ViewProps, "open"> & { sandbox: Sandbox }) {
+  const { name, project, status, tools, paseo } = sandbox;
+  const logins = useLogins(sandbox);
+  const hint = [
+    `${statusLabels[status]} · project ${project} · Paseo: ${paseoLabels[paseo]}`,
+    `Tools: ${tools.join(", ") || "none"} · Logins: ${loginsLabel(sandbox, logins)}`,
+  ].join("\n");
+  return <SettingsAction label={name} hint={hint} actionLabel="Details" onPress={() => open({ view: "detail", sandbox: name })} />;
 }

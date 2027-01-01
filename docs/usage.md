@@ -114,7 +114,7 @@ af login project-a codex
 
 Open the printed URL in a browser on the host. For Claude Code, paste the code back into the terminal. For Codex, keep the terminal open until the browser finishes, which uses local port `1455`.
 
-Then run `claude` or `codex` in the checkout. Logins survive `--recreate`.
+Then run `claude` or `codex` in the checkout. Logins survive `--recreate`. The Paseo app shows each running sandbox's logins, from [`af logins --json`](#check-logins-for-programs).
 
 ## Connect to GitHub
 
@@ -190,6 +190,10 @@ af rm project-a
 |---|---|
 | `projects` | The projects folder, or `null` when none is set |
 | `dirs` | One entry per subfolder: `name`, absolute `path`, and `git`, whether it is a Git repository |
+
+### Check logins for programs
+
+`af logins --json <sandbox>` prints whether each agent in a running sandbox is signed in, such as `{"claude":"signed-in","codex":"signed-out"}`. An agent the sandbox lacks, or whose check fails, is `unknown`. It refuses a stopped sandbox, since connecting would start it.
 
 ## Use the Paseo app
 

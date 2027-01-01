@@ -11,6 +11,8 @@ tool_claude_label() { printf 'Claude Code'; }
 # The login command and the loopback port its browser callback needs, if any.
 tool_claude_login() { printf 'claude auth login'; }
 tool_claude_login_port() { printf ''; }
+# Succeeds when signed in, fails with 1 when not.
+tool_claude_login_status() { printf 'claude auth status'; }
 
 tool_claude_login_hint() {
     printf 'Paste the browser'"'"'s authorization code here when Claude Code asks for it.'

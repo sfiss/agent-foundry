@@ -1,0 +1,17 @@
+#!/bin/sh
+# Stand-in for an agent CLI inside a sandbox, as claude or, through a link, codex. test/stubs/ssh
+# puts it first on PATH. Exists only with the agent's kit. Its login status command succeeds when
+# $AFT_STATE/<sandbox>.logins lists the agent and the agent reads the data directory, as after a
+# login, and fails otherwise. Other commands go to the host's stand-in in test/stubs.
+agent=$(basename "$0")
+kits=$(jq -r '.kits[]' "$AFT_STATE/$AFT_SANDBOX.sandbox.json")
+printf '%s\n' "$kits" | grep -qx "foundry-$agent" || exit 127
+case "$agent $*" in
+    "claude auth status") home=${CLAUDE_CONFIG_DIR:-} ;;
+    "codex login status") home=${CODEX_HOME:-} ;;
+    *) exec "$(dirname "$0")/../stubs/$agent" "$@" ;;
+esac
+[ "$home" = "/home/agent/.agent-data/$agent" ] &&
+    grep -qx "$agent" "$AFT_STATE/$AFT_SANDBOX.logins" 2>/dev/null && exit 0
+echo "Not logged in"
+exit 1

@@ -85,6 +85,17 @@ export const listSandboxes = defineRpc({
   output: z.array(sandbox),
 });
 
+// The format of `af logins --json <sandbox>`: whether each agent in a running sandbox is signed in.
+// unknown: the agent is missing from the sandbox, or its status check failed.
+export const agentLogins = z.record(z.string(), z.enum(["signed-in", "signed-out", "unknown"]));
+export type AgentLogins = z.infer<typeof agentLogins>;
+
+export const readLogins = defineRpc({
+  name: "sandbox.logins",
+  input: sandbox.pick({ name: true }),
+  output: agentLogins,
+});
+
 // Replaces the sandbox with these tools, keeping its mode, source and host folders.
 export const recreateSandbox = defineRpc({
   name: "sandbox.recreate",

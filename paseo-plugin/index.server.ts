@@ -1,5 +1,5 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
-import { Jobs, loadConfig, readDirs, readSandboxes } from "./server/jobs";
+import { Jobs, loadConfig, readAgentLogins, readDirs, readSandboxes } from "./server/jobs";
 import {
   createArgs,
   createSandbox,
@@ -8,6 +8,7 @@ import {
   listSandboxes,
   localFolder,
   readConfig,
+  readLogins,
   recreateSandbox,
   removeSandbox,
   watchJob,
@@ -41,6 +42,7 @@ export default function contribute(server: PluginServerContext) {
     jobs.start(loadConfig(server.dataDir), ["create", "--recreate", "--with", withPaseo(tools), "--", name]),
   );
   server.handle(removeSandbox, ({ name }) => jobs.start(loadConfig(server.dataDir), ["rm", name]));
+  server.handle(readLogins, ({ name }) => readAgentLogins(loadConfig(server.dataDir), name));
   server.handle(listDirs, () => readDirs(loadConfig(server.dataDir)));
   server.handle(listJobs, () => jobs.list());
   server.handle(watchJob, (input, context) => jobs.watch(input, context));

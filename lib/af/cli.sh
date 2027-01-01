@@ -3,7 +3,7 @@
 # variables below and hands over to one command in commands/. Holds no other logic.
 
 # Set by parse_args.
-command_name=''      # setup, setup-paseo, create, ls, dirs, rm, login or github-token
+command_name=''      # setup, setup-paseo, create, ls, dirs, rm, login, logins or github-token
 opt_mounts=''        # setup --mounts
 opt_projects=''      # setup --projects
 mode=''              # create: local, clone or empty
@@ -14,7 +14,7 @@ opt_branch=''
 requested_tools=''
 with_given=false
 recreate=false
-sandbox_arg=''       # create --recreate, rm, login
+sandbox_arg=''       # create --recreate, rm, login, logins
 login_agent=''
 token_arg=''         # github-token: a sandbox or a repository URL
 
@@ -30,6 +30,7 @@ Usage: af setup [--mounts <dir>] [--projects <dir>]
        af dirs --json
        af rm <sandbox>
        af login <sandbox> <agent>
+       af logins --json <sandbox>
        af github-token <sandbox | repository URL>
 
 Modes, one is required:
@@ -60,6 +61,7 @@ Commands:
   rm                 Remove a sandbox and its host on the local Paseo daemon, without a prompt.
                      Keeps its folders and record, so the same create brings it back.
   login              Run an agent's browser login in the sandbox: $(join_or "${agents[@]}").
+  logins --json      Show whether each agent in a running sandbox is signed in, for programs.
   github-token       Store a GitHub token for a repository in this host's secret store.
                      create points the sandbox's GitHub secret at it.
 EOF
@@ -246,6 +248,11 @@ parse_args() {
             is_one_of "$2" "${agents[@]}" || fail "Unknown agent for login: $2. Use $(join_or "${agents[@]}")."
             command_name=login sandbox_arg=$1 login_agent=$2
             ;;
+        logins)
+            case "${1:-}" in -h|--help) usage; exit 0 ;; esac
+            [[ $# -eq 2 && $1 == --json ]] || fail "logins requires --json and a sandbox name."
+            command_name=logins sandbox_arg=$2
+            ;;
         github-token)
             parse_plain github-token 1 'a sandbox name or a repository URL' "$@"
             command_name=github-token token_arg=$1
@@ -272,6 +279,7 @@ main() {
         dirs) cmd_dirs ;;
         rm) cmd_rm ;;
         login) cmd_login ;;
+        logins) cmd_logins ;;
         github-token) cmd_github_token ;;
     esac
 }
